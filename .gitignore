@@ -28,3 +28,7 @@ docs/src/main.pdf
 # Python
 __pycache__/
 *.pyc
+
+# Сервер: залежності та локальна база даних
+server/node_modules/
+server/data/

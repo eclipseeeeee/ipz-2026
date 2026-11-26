@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { round2, hexToNum, colorHex, clampv } from './js/utils.js?v=2';
 import { planDrywall } from './js/drywall.js?v=2';
+import { initHome } from './js/home.js';
+
+// Names and ids from project files end up in innerHTML, so markup characters are not allowed.
+const cleanName = (name) => String(name ?? '').replace(/[<>"]/g, '').trim();
+const isSafeId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+const isLightId = (id) => isSafeId(id) && id.startsWith('lt-');
 
 // ---------- State ----------
 // A room: interior box (width × length × height) centered at (x, z) in plan,
@@ -128,7 +134,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0a0b);
+scene.background = new THREE.Color(0x282c34);
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
 
@@ -1068,6 +1074,7 @@ function nodeLabel(node) {
 }
 
 function addElementMesh(el) {
+  setRoomCtx(roomOf(el));
   const meta = elementTypes[el.type] || elementTypes.socket;
   const [ew, eh] = elemSize(el);
   const p = wallPoint(el.wall, elemAlong(el), el.elevation);
@@ -1295,6 +1302,7 @@ function switchTab(name) {
 document.querySelectorAll('.tab-btn').forEach((b) => {
   b.addEventListener('click', () => switchTab(b.dataset.tab));
 });
+document.getElementById('homeBtn').addEventListener('click', () => switchTab('file'));
 
 // Lock/unlock the non-file tabs and toggle the file-tab tools for the
 // "no project yet" vs "project open" states.
@@ -1305,6 +1313,7 @@ function setHasProject(v) {
     if (btn) btn.disabled = !v;
   });
   els.fileTools.hidden = !v;
+  els.tabbar.hidden = !v;
   if (!v) switchTab('file');
 }
 
@@ -1456,7 +1465,7 @@ const els = {
   objError: document.getElementById('objError'),
   objList: document.getElementById('objList'),
   results: document.getElementById('results'),
-  newProjectBtn: document.getElementById('newProjectBtn'),
+  tabbar: document.getElementById('tabbar'),
   fileTools: document.getElementById('fileTools'),
   saveBtn: document.getElementById('saveBtn'),
   overwriteBtn: document.getElementById('overwriteBtn'),
@@ -1852,7 +1861,7 @@ function readRoomInputs() {
   if (isFinite(px)) room.x = px;
   if (isFinite(pz)) room.z = pz;
   if (isFinite(fy)) room.floor = fy;
-  if (els.roomName.value.trim()) room.name = els.roomName.value.trim();
+  if (cleanName(els.roomName.value)) room.name = cleanName(els.roomName.value);
   room.thickness = room.thickness || {};
   [['thickN', 'north'], ['thickS', 'south'], ['thickE', 'east'], ['thickW', 'west']].forEach(([id, wall]) => {
     const t = parseFloat(els[id].value);
@@ -2913,25 +2922,19 @@ function resetState() {
   Object.assign(state, JSON.parse(JSON.stringify(INITIAL)));
 }
 
-// Start a fresh project: reset, refresh all UI, download the empty template,
-// then open the constructor.
-function newProject() {
-  const hasContent = state.doors.length || state.elements.length ||
-    state.wires.length || state.lights.length || state.wallObjects.length;
-  if (hasProject && hasContent &&
-      !confirm('Створити новий проект? Незбережені зміни буде втрачено.')) return;
-
+// Reset the editor to an empty state and forget the previous project entirely.
+function clearEditor() {
   cancelEdit();
   cancelElemEdit();
   cancelObjEdit();
   resetState();
   fileHandle = null;
+  history.length = 0;
   editingId = editingElemId = editingObjId = null;
 
   syncInputsFromState();
   buildScene();
   frameCamera();
-  resize();
   renderDoorList();
   renderResults();
   renderElemList();
@@ -2940,19 +2943,33 @@ function newProject() {
   renderLightList();
   renderObjList();
   renderCalculations();
-
-  setHasProject(true);
-  downloadJson(); // auto-save the empty template
-  switchTab('constructor');
-  ioMessage('Новий проект створено, шаблон завантажено.', true);
 }
 
-els.newProjectBtn.addEventListener('click', newProject);
+function openBlankProject() {
+  clearEditor();
+  setHasProject(true);
+  switchTab('constructor');
+}
+
+function openProjectData(data, handle) {
+  history.length = 0; // undo must never bring back another project's state
+  applyImported(data);
+  fileHandle = handle;
+}
+
+function closeProject() {
+  clearEditor();
+  setHasProject(false);
+}
+
+const isProjectData = (data) =>
+  !!data && typeof data === 'object' && !!data.room && Array.isArray(data.doors);
 
 els.saveBtn.addEventListener('click', async () => {
   if (window.showSaveFilePicker) {
     try {
       await pickAndSave();
+      home.markExported();
       ioMessage('Дані збережено у файл.', true);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -2961,12 +2978,14 @@ els.saveBtn.addEventListener('click', async () => {
     return;
   }
   downloadJson();
+  home.markExported();
   ioMessage('Дані збережено у файл.', true);
 });
 
 els.overwriteBtn.addEventListener('click', async () => {
   if (!window.showSaveFilePicker) {
     downloadJson();
+    home.markExported();
     ioMessage('Перезапис на місці потребує браузера на основі Chromium. Файл завантажено як новий.', false);
     return;
   }
@@ -2978,46 +2997,11 @@ els.overwriteBtn.addEventListener('click', async () => {
       await pickAndSave();
       ioMessage('Дані збережено у файл.', true);
     }
+    home.markExported();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     ioMessage('Помилка перезапису: ' + err.message, false);
   }
-});
-
-els.importBtn.addEventListener('click', async () => {
-  if (window.showOpenFilePicker) {
-    try {
-      const [handle] = await window.showOpenFilePicker({
-        types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }],
-      });
-      const file = await handle.getFile();
-      const text = await file.text();
-      applyImported(JSON.parse(text));
-      fileHandle = handle;
-      ioMessage('Дані успішно імпортовано.', true);
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      ioMessage('Помилка імпорту: ' + err.message, false);
-    }
-    return;
-  }
-  els.importFile.click();
-});
-
-els.importFile.addEventListener('change', (e) => {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      applyImported(JSON.parse(reader.result));
-      ioMessage('Дані успішно імпортовано.', true);
-    } catch (err) {
-      ioMessage('Помилка імпорту: ' + err.message, false);
-    }
-    els.importFile.value = ''; // allow re-importing the same file
-  };
-  reader.readAsText(file);
 });
 
 function applyImported(data, opts = {}) {
@@ -3039,8 +3023,8 @@ function applyImported(data, opts = {}) {
       const base = defaultRoom(i + 1);
       rooms.push({
         ...base,
-        id: typeof rr.id === 'string' && rr.id ? rr.id : base.id,
-        name: typeof rr.name === 'string' && rr.name ? rr.name : base.name,
+        id: isSafeId(rr.id) ? rr.id : base.id,
+        name: cleanName(rr.name) || base.name,
         x: isFinite(parseFloat(rr.x)) ? parseFloat(rr.x) : 0,
         z: isFinite(parseFloat(rr.z)) ? parseFloat(rr.z) : 0,
         width: num(rr.width, base.width),
@@ -3123,7 +3107,7 @@ function applyImported(data, opts = {}) {
     const elevation = parseFloat(e.elevation);
     if (![offset, elevation].every(isFinite) || offset < 0 || elevation < 0) return;
     const rec = {
-      id: e.id || 'e-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      id: isSafeId(e.id) ? e.id : 'e-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
       type: e.type,
       room: roomIdOr(e.room),
       wall: e.wall,
@@ -3142,13 +3126,13 @@ function applyImported(data, opts = {}) {
   // Wires (keep only those linking existing elements)
   const ids = new Set(state.elements.map((e) => e.id));
   (Array.isArray(data.lights) ? data.lights : []).forEach((lt) => {
-    if (typeof lt.id === 'string' && lt.id.startsWith('lt-')) ids.add(lt.id);
+    if (isLightId(lt.id)) ids.add(lt.id);
   });
   state.wires = [];
   (Array.isArray(data.wires) ? data.wires : []).forEach((wr) => {
     if (ids.has(wr.from) && ids.has(wr.to) && wr.from !== wr.to) {
       const points = Array.isArray(wr.points)
-        ? wr.points.map((p) => (p.node ? { node: p.node }
+        ? wr.points.map((p) => (p.node ? (isSafeId(p.node) ? { node: p.node } : null)
           : ([p.x, p.y, p.z].every((v) => isFinite(parseFloat(v))) ? { x: +p.x, y: +p.y, z: +p.z } : null)))
           .filter(Boolean)
         : [];
@@ -3168,7 +3152,7 @@ function applyImported(data, opts = {}) {
   state.lights = [];
   const validWallsL = ['north', 'south', 'east', 'west'];
   (Array.isArray(data.lights) ? data.lights : []).forEach((lt) => {
-    const id = (typeof lt.id === 'string' && lt.id.startsWith('lt-')) ? lt.id
+    const id = isLightId(lt.id) ? lt.id
       : 'lt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     if (lt.mount === 'wall' && validWallsL.includes(lt.wall)) {
       const offset = parseFloat(lt.offset);
@@ -3219,6 +3203,8 @@ function applyImported(data, opts = {}) {
 }
 
 // ---------- Init ----------
+let home;
+
 function init() {
   // No project until the user creates or imports one — lock the other tabs.
   setHasProject(false);
@@ -3239,6 +3225,15 @@ function init() {
   renderObjList();
   renderCalculations();
   animate();
+  home = initHome({
+    serialize: serializeState,
+    isProjectData,
+    openBlank: openBlankProject,
+    openData: openProjectData,
+    close: closeProject,
+    showEditor: () => switchTab('constructor'),
+    message: ioMessage,
+  });
 }
 
 // ---------- Interaction: drag to move / drag to wire ----------
@@ -3661,7 +3656,7 @@ function undo() {
   restoring = false;
 }
 
-// ---------- Hotkeys: ⌘Z undo, ⌘S overwrite/save ----------
+// ---------- Hotkeys: Ctrl/⌘+Z undo, Ctrl/⌘+S save ----------
 window.addEventListener('keydown', (e) => {
   const meta = e.metaKey || e.ctrlKey;
   if (!meta) return;
@@ -3669,7 +3664,10 @@ window.addEventListener('keydown', (e) => {
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
   const k = e.key.toLowerCase();
   if (k === 'z' && !typing) { e.preventDefault(); undo(); }
-  else if (k === 's') { e.preventDefault(); if (hasProject) els.overwriteBtn.click(); }
+  else if (k === 's') {
+    e.preventDefault();
+    if (hasProject && !home.saveToServer()) els.overwriteBtn.click();
+  }
 });
 
 window.addEventListener('pointermove', (e) => {

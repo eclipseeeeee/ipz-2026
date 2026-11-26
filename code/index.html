@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Візуалізація кімнати 3D — розрахунок площі стін</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=6" />
   <script type="importmap">
     {
       "imports": {
@@ -15,26 +15,82 @@
   </script>
 </head>
 <body>
-  <div id="tabbar">
-    <button type="button" class="tab-btn active" data-tab="file">Файл</button>
-    <button type="button" class="tab-btn" data-tab="constructor">Конструктор</button>
-    <button type="button" class="tab-btn" data-tab="wire">Проводка</button>
-    <button type="button" class="tab-btn" data-tab="calc">Розрахунки</button>
-  </div>
+  <header id="topbar">
+    <button type="button" id="homeBtn" class="brand" title="Мої проєкти">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path><path d="M4 7.5l8 4.5 8-4.5M12 12v9"></path></svg>
+      <span>Кімната 3D</span>
+    </button>
+    <nav id="tabbar" hidden>
+      <button type="button" class="tab-btn" data-tab="constructor">Конструктор</button>
+      <button type="button" class="tab-btn" data-tab="wire">Проводка</button>
+      <button type="button" class="tab-btn" data-tab="calc">Розрахунки</button>
+    </nav>
+    <span id="saveStatus" role="status"></span>
+    <div class="user-menu">
+      <button type="button" id="userBtn" aria-label="Меню користувача" aria-expanded="false" aria-controls="userDropdown">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"></path></svg>
+      </button>
+      <div id="userDropdown" hidden>
+        <div id="userEmail"></div>
+        <button type="button" id="loginMenuBtn">Увійти або зареєструватися</button>
+        <button type="button" id="logoutBtn" hidden>Вийти</button>
+      </div>
+    </div>
+  </header>
 
   <div id="tab-file" class="tab-panel active" data-tab="file">
-    <section class="block">
-      <h2>Проект</h2>
-      <button id="newProjectBtn">Новий проект</button>
-      <button id="importBtn" class="secondary">Імпортувати</button>
-      <div id="fileTools" hidden>
-        <button id="saveBtn">Зберегти у файл (JSON)</button>
-        <button id="overwriteBtn" class="secondary">Перезаписати відкритий файл (⌘S)</button>
+    <main class="home">
+      <div class="home-head">
+        <div>
+          <h1>Мої проєкти</h1>
+          <p>Відкрийте проєкт або почніть новий</p>
+        </div>
+        <div class="home-actions">
+          <button type="button" id="importBtn" class="secondary">Імпортувати</button>
+          <button type="button" id="newProjectBtn">Новий проєкт</button>
+        </div>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" hidden />
-      <p id="ioMsg" class="hint"></p>
-    </section>
+      <p id="ioMsg" class="hint" role="status"></p>
+
+      <section id="fileTools" hidden>
+        <div class="current-title">
+          <span>Відкритий проєкт</span>
+          <strong id="currentName"></strong>
+        </div>
+        <div class="current-actions">
+          <button type="button" id="continueBtn">Продовжити</button>
+          <button type="button" id="saveBtn" class="secondary">Зберегти у файл (JSON)</button>
+          <button type="button" id="overwriteBtn" class="secondary">Перезаписати відкритий файл</button>
+        </div>
+      </section>
+
+      <div id="homeNote" hidden>
+        <p id="homeNoteText"></p>
+        <button type="button" id="homeLoginBtn">Увійти</button>
+      </div>
+
+      <div id="projectGrid"></div>
+    </main>
   </div>
+
+  <dialog id="authDialog" aria-labelledby="authTitle">
+    <form id="authForm">
+      <h2 id="authTitle">Вхід</h2>
+      <div class="field">
+        <label for="authEmail">Пошта</label>
+        <input type="email" id="authEmail" autocomplete="email" maxlength="254" required />
+      </div>
+      <div class="field">
+        <label for="authPassword">Пароль</label>
+        <input type="password" id="authPassword" autocomplete="current-password" maxlength="128" required />
+      </div>
+      <p id="authError" role="alert"></p>
+      <button type="submit" id="authSubmit">Увійти</button>
+      <button type="button" id="authToggle" class="link">Немає облікового запису? Зареєструватися</button>
+      <button type="button" id="authCancel" class="secondary">Скасувати</button>
+    </form>
+  </dialog>
 
   <div id="tab-constructor" class="tab-panel" data-tab="constructor">
     <aside id="panel">
@@ -602,6 +658,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

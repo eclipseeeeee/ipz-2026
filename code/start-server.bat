@@ -1,3 +1,4 @@
-cd /d "%~dp0"
-start /b cmd /c "timeout /t 2 >nul & start http://localhost:8010"
-python -m http.server 8010
+cd /d "%~dp0..\server"
+if not exist node_modules call npm install
+start /b cmd /c "timeout /t 2 >nul & start http://localhost:3000"
+node src/index.js

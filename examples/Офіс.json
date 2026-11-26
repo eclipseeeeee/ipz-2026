@@ -1,0 +1,888 @@
+{
+  "app": "room-3d",
+  "version": 2,
+  "rooms": [
+    {
+      "id": "r-1",
+      "name": "Робочий зал",
+      "x": 4,
+      "z": 2.5,
+      "width": 8,
+      "length": 5,
+      "height": 3,
+      "floor": 0,
+      "thickness": {
+        "north": 0.1,
+        "south": 0.1,
+        "east": 0.1,
+        "west": 0.1
+      }
+    },
+    {
+      "id": "r-2",
+      "name": "Переговорна",
+      "x": 10.1,
+      "z": 1.5,
+      "width": 4,
+      "length": 3,
+      "height": 3,
+      "floor": 0,
+      "thickness": {
+        "north": 0.1,
+        "south": 0.1,
+        "east": 0.1,
+        "west": 0.1
+      }
+    },
+    {
+      "id": "r-3",
+      "name": "Серверна",
+      "x": 9.35,
+      "z": 4.05,
+      "width": 2.5,
+      "length": 1.9,
+      "height": 3,
+      "floor": 0,
+      "thickness": {
+        "north": 0.1,
+        "south": 0.1,
+        "east": 0.1,
+        "west": 0.1
+      }
+    }
+  ],
+  "activeRoom": "r-1",
+  "room": {
+    "showCeiling": false,
+    "gridStep": 0.5,
+    "showWallGrid": true,
+    "showDoorLabels": false,
+    "showDims": false,
+    "showDoorRuler": false,
+    "showDrywall": false,
+    "showLeftovers": true,
+    "useLeftovers": true,
+    "dwOrient": "auto",
+    "dwStagger": true,
+    "wallColor": 13358561,
+    "wallOpaque": false,
+    "wallImage": null,
+    "floorColor": 3359061
+  },
+  "doors": [
+    {
+      "type": "door",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 3.5,
+      "width": 1.1,
+      "height": 2.1,
+      "casing": 0.07,
+      "radius": 0,
+      "hinge": "left",
+      "openDir": "in",
+      "openAngle": 75,
+      "reveal": 0.2,
+      "threshold": 0,
+      "inset": 0,
+      "color": 4674921,
+      "casingColor": 14271397,
+      "image": null
+    },
+    {
+      "type": "door",
+      "room": "r-1",
+      "wall": "west",
+      "side": "left",
+      "offset": 2.9,
+      "width": 0.9,
+      "height": 2.1,
+      "casing": 0.07,
+      "radius": 0,
+      "hinge": "left",
+      "openDir": "in",
+      "openAngle": 75,
+      "reveal": 0.05,
+      "threshold": 0,
+      "inset": 0,
+      "color": 9132587,
+      "casingColor": 14271397,
+      "image": null
+    },
+    {
+      "type": "arch",
+      "room": "r-2",
+      "wall": "east",
+      "side": "left",
+      "offset": 1.2,
+      "width": 0.9,
+      "height": 2.1,
+      "casing": 0,
+      "radius": 0,
+      "hinge": "left",
+      "openDir": "in",
+      "openAngle": 75,
+      "reveal": 0.05,
+      "threshold": 0,
+      "inset": 0,
+      "color": 9132587,
+      "casingColor": 14271397,
+      "image": null
+    },
+    {
+      "type": "door",
+      "room": "r-1",
+      "wall": "west",
+      "side": "left",
+      "offset": 0.7,
+      "width": 0.8,
+      "height": 2.1,
+      "casing": 0.07,
+      "radius": 0,
+      "hinge": "left",
+      "openDir": "in",
+      "openAngle": 75,
+      "reveal": 0.05,
+      "threshold": 0,
+      "inset": 0,
+      "color": 9132587,
+      "casingColor": 14271397,
+      "image": null
+    },
+    {
+      "type": "arch",
+      "room": "r-3",
+      "wall": "east",
+      "side": "left",
+      "offset": 0.4,
+      "width": 0.8,
+      "height": 2.1,
+      "casing": 0,
+      "radius": 0,
+      "hinge": "left",
+      "openDir": "in",
+      "openAngle": 75,
+      "reveal": 0.05,
+      "threshold": 0,
+      "inset": 0,
+      "color": 9132587,
+      "casingColor": 14271397,
+      "image": null
+    }
+  ],
+  "elements": [
+    {
+      "id": "e-1",
+      "type": "panel",
+      "room": "r-3",
+      "wall": "north",
+      "side": "left",
+      "offset": 0.6,
+      "elevation": 1.6
+    },
+    {
+      "id": "e-2",
+      "type": "wireout",
+      "room": "r-3",
+      "wall": "north",
+      "side": "left",
+      "offset": 1.6,
+      "elevation": 1.8
+    },
+    {
+      "id": "e-3",
+      "type": "socket3",
+      "room": "r-3",
+      "wall": "north",
+      "side": "left",
+      "offset": 1.6,
+      "elevation": 0.5
+    },
+    {
+      "id": "e-4",
+      "type": "wireout",
+      "room": "r-3",
+      "wall": "west",
+      "side": "left",
+      "offset": 1,
+      "elevation": 2.2
+    },
+    {
+      "id": "e-5",
+      "type": "junction",
+      "room": "r-3",
+      "wall": "south",
+      "side": "left",
+      "offset": 1.2,
+      "elevation": 2.7
+    },
+    {
+      "id": "e-6",
+      "type": "switch",
+      "room": "r-3",
+      "wall": "east",
+      "side": "left",
+      "offset": 0.2,
+      "elevation": 0.9
+    },
+    {
+      "id": "e-7",
+      "type": "junction",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 2,
+      "elevation": 2.7
+    },
+    {
+      "id": "e-8",
+      "type": "junction",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 6,
+      "elevation": 2.7
+    },
+    {
+      "id": "e-9",
+      "type": "switch3",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 4.85,
+      "elevation": 0.9
+    },
+    {
+      "id": "e-10",
+      "type": "socket3",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 1,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-11",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 1.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-12",
+      "type": "socket3",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 3,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-13",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 3.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-14",
+      "type": "socket3",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 5,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-15",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 5.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-16",
+      "type": "socket3",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 7,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-17",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "north",
+      "side": "left",
+      "offset": 7.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-18",
+      "type": "socket2",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 1,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-19",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 1.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-20",
+      "type": "socket2",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 2.4,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-21",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 2.8,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-22",
+      "type": "socket2",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 5.8,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-23",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 6.2,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-24",
+      "type": "socket2",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 7.2,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-25",
+      "type": "wireout",
+      "room": "r-1",
+      "wall": "south",
+      "side": "left",
+      "offset": 7.6000000000000005,
+      "elevation": 0.3
+    },
+    {
+      "id": "e-26",
+      "type": "socket2",
+      "room": "r-1",
+      "wall": "east",
+      "side": "left",
+      "offset": 2.5,
+      "elevation": 0.9
+    },
+    {
+      "id": "e-27",
+      "type": "junction",
+      "room": "r-2",
+      "wall": "north",
+      "side": "left",
+      "offset": 1,
+      "elevation": 2.7
+    },
+    {
+      "id": "e-28",
+      "type": "switch2",
+      "room": "r-2",
+      "wall": "east",
+      "side": "left",
+      "offset": 2.45,
+      "elevation": 0.9
+    },
+    {
+      "id": "e-29",
+      "type": "socket2",
+      "room": "r-2",
+      "wall": "west",
+      "side": "left",
+      "offset": 1.5,
+      "elevation": 1.4
+    },
+    {
+      "id": "e-30",
+      "type": "wireout",
+      "room": "r-2",
+      "wall": "west",
+      "side": "left",
+      "offset": 1.9,
+      "elevation": 1.4
+    },
+    {
+      "id": "e-31",
+      "type": "socket3",
+      "room": "r-2",
+      "wall": "south",
+      "side": "left",
+      "offset": 2,
+      "elevation": 0.3
+    }
+  ],
+  "wires": [
+    {
+      "from": "e-1",
+      "to": "e-7",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-1",
+      "to": "e-8",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-1",
+      "to": "e-27",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-1",
+      "to": "e-5",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-10",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-12",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-8",
+      "to": "e-14",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-8",
+      "to": "e-16",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-8",
+      "to": "e-18",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-8",
+      "to": "e-20",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-22",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-24",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-26",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-7",
+      "to": "e-9",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-9",
+      "to": "lt-1",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-9",
+      "to": "lt-2",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-9",
+      "to": "lt-3",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-9",
+      "to": "lt-4",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-27",
+      "to": "e-28",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-27",
+      "to": "e-29",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-27",
+      "to": "e-31",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-28",
+      "to": "lt-5",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-28",
+      "to": "lt-6",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-5",
+      "to": "e-3",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-5",
+      "to": "e-6",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-6",
+      "to": "lt-7",
+      "ceiling": true,
+      "cable": "power",
+      "cores": 3,
+      "diam": 9,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-11",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-13",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-15",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-17",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-19",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-21",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-23",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-25",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": []
+    },
+    {
+      "from": "e-2",
+      "to": "e-30",
+      "ceiling": true,
+      "cable": "utp",
+      "cores": 8,
+      "diam": 6,
+      "lane": 0,
+      "points": [
+        {
+          "x": 9.7,
+          "y": 2.98,
+          "z": 1.1
+        }
+      ]
+    },
+    {
+      "from": "e-4",
+      "to": "e-2",
+      "ceiling": true,
+      "cable": "fiber",
+      "cores": 2,
+      "diam": 3,
+      "lane": 0,
+      "points": []
+    }
+  ],
+  "lights": [
+    {
+      "id": "lt-1",
+      "mount": "ceiling",
+      "room": "r-1",
+      "x": 2,
+      "z": 1.6
+    },
+    {
+      "id": "lt-2",
+      "mount": "ceiling",
+      "room": "r-1",
+      "x": 6,
+      "z": 1.6
+    },
+    {
+      "id": "lt-3",
+      "mount": "ceiling",
+      "room": "r-1",
+      "x": 2,
+      "z": 3.4
+    },
+    {
+      "id": "lt-4",
+      "mount": "ceiling",
+      "room": "r-1",
+      "x": 6,
+      "z": 3.4
+    },
+    {
+      "id": "lt-5",
+      "mount": "ceiling",
+      "room": "r-2",
+      "x": 1.3,
+      "z": 1.5
+    },
+    {
+      "id": "lt-6",
+      "mount": "ceiling",
+      "room": "r-2",
+      "x": 2.7,
+      "z": 1.5
+    },
+    {
+      "id": "lt-7",
+      "mount": "ceiling",
+      "room": "r-3",
+      "x": 1.25,
+      "z": 0.95
+    }
+  ],
+  "wallObjects": [
+    {
+      "type": "picture",
+      "room": "r-2",
+      "wall": "north",
+      "side": "left",
+      "offset": 2.6,
+      "elevation": 1.7,
+      "width": 1.2,
+      "height": 0.8,
+      "color": 9132587,
+      "image": null
+    }
+  ]
+}
