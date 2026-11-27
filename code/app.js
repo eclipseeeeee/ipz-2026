@@ -158,6 +158,8 @@ scene.add(dirLight);
 // Group holding everything that gets rebuilt
 let roomGroup = new THREE.Group();
 scene.add(roomGroup);
+const guideGroup = new THREE.Group(); // marks the wall chosen in the open form
+scene.add(guideGroup);
 
 function disposeGroup(group) {
   group.traverse((obj) => {
@@ -303,6 +305,7 @@ function buildScene() {
     renderInspector();
   }
   highlightSelection();
+  refreshWallGuide();
 
   // Drywall sheet layout overlay
   buildDrywallOverlay();
@@ -3500,6 +3503,180 @@ function renderInspector() {
   els.selectionActions.hidden = !selection;
   els.duplicateBtn.textContent = selection?.kind === 'wire' ? 'Паралельний провід' : 'Дублювати';
   if (selection?.kind === 'wire') syncWirePane();
+  refreshWallGuide();
+}
+
+// ---------- Editor: choosing a wall ----------
+// Every form gets a small floor plan instead of the "Стіна" list; the chosen wall
+// and the corner the offset is measured from are marked on the plan and the model.
+const wallKeys = ['north', 'south', 'east', 'west'];
+const wallForms = {
+  door: { wall: els.doorWall, side: els.doorSide, edited: () => state.doors.find((d) => d.id === editingId) },
+  element: { wall: els.elemWall, side: els.elemSide, edited: () => state.elements.find((e) => e.id === editingElemId) },
+  light: { wall: els.lightWall, side: els.lightSide, edited: () => state.lights.find((l) => l.id === editingLightId) },
+  wallobj: { wall: els.objWall, side: els.objSide, edited: () => state.wallObjects.find((o) => o.id === editingObjId) },
+};
+let drawnAzimuth = 0;
+
+function svgEl(tag, attributes, text) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+Object.values(wallForms).forEach((form) => {
+  form.picker = document.createElement('div');
+  form.picker.className = 'wall-picker';
+  const caption = document.createElement('span');
+  caption.textContent = 'Стіна: клацніть на плані';
+  form.svg = svgEl('svg', { viewBox: '-130 -88 260 176', role: 'group', 'aria-label': 'План кімнати' });
+  form.picker.append(caption, form.svg);
+  const field = form.wall.closest('.field');
+  field.before(form.picker);
+  field.hidden = true;
+  // Registered after the form's own listeners, so the new value is already applied.
+  [form.wall, form.side].forEach((select) => select.addEventListener('change', () => refreshWallGuide()));
+});
+els.lightMount.addEventListener('change', () => refreshWallGuide());
+
+// The plan turns together with the view.
+controls.addEventListener('change', () => {
+  const form = openWallForm();
+  if (!form || Math.abs(controls.getAzimuthalAngle() - drawnAzimuth) < 0.01) return;
+  const edited = form.edited();
+  drawWallPicker(form, edited ? roomOf(edited) : activeRoom());
+});
+
+function chooseWall(form, wall) {
+  form.wall.value = wall;
+  form.wall.dispatchEvent(new Event('input'));
+  form.wall.dispatchEvent(new Event('change'));
+}
+
+// The form currently open in the inspector, if it places something on a wall.
+function openWallForm() {
+  const pane = selection?.kind || adding;
+  if (pane === 'light' && els.lightMount.value !== 'wall') return null;
+  return wallForms[pane] || null;
+}
+
+// A point of the chosen wall, `along` metres from its left corner.
+function wallEnds(room, wall) {
+  const previous = R;
+  setRoomCtx(room);
+  const length = wallLength(wall);
+  const ends = { length, from: wallAlongPoint(wall, 0), to: wallAlongPoint(wall, length) };
+  setRoomCtx(previous);
+  return ends;
+}
+
+// Top view turned like the camera, so the wall nearest to the viewer is at the bottom.
+function drawWallPicker(form, room) {
+  drawnAzimuth = controls.getAzimuthalAngle();
+  const cos = Math.cos(drawnAzimuth);
+  const sin = Math.sin(drawnAzimuth);
+  const scale = 112 / Math.hypot(room.width, room.length);
+  const project = (p) => {
+    const x = (p.x - room.x) * scale;
+    const z = (p.z - room.z) * scale;
+    return { x: x * cos - z * sin, y: x * sin + z * cos };
+  };
+  const line = (a, b, cls) => svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: cls });
+  const focused = document.activeElement?.dataset?.wall;
+  const chosen = form.wall.value;
+
+  const walls = wallKeys.map((wall) => {
+    const ends = wallEnds(room, wall);
+    const a = project(ends.from);
+    const b = project(ends.to);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const out = Math.hypot(mid.x, mid.y) || 1;
+    const nx = mid.x / out;
+    const ny = mid.y / out;
+    const group = svgEl('g', {
+      class: wall === chosen ? 'wall chosen' : 'wall', tabindex: '0', role: 'button', 'data-wall': wall,
+      'aria-label': `${wallNames[wall]} стіна`, 'aria-pressed': String(wall === chosen),
+    });
+    group.append(line(a, b, 'hit'), line(a, b, 'face'), svgEl('text', {
+      x: mid.x + nx * 12, y: mid.y + ny * 12 + 4,
+      'text-anchor': nx > 0.4 ? 'start' : nx < -0.4 ? 'end' : 'middle',
+    }, wallNames[wall]));
+    group.addEventListener('click', () => chooseWall(form, wall));
+    group.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      chooseWall(form, wall);
+    });
+    return group;
+  });
+
+  // "0" marker at the corner the offset starts from, with an arrow along the wall.
+  const ends = wallEnds(room, chosen);
+  const fromRight = form.side.value === 'right';
+  const start = project(fromRight ? ends.to : ends.from);
+  const end = project(fromRight ? ends.from : ends.to);
+  const length = Math.hypot(end.x - start.x, end.y - start.y) || 1;
+  const dir = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
+  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const toCentre = Math.hypot(mid.x, mid.y) || 1;
+  const inward = { x: (-mid.x / toCentre) * 11, y: (-mid.y / toCentre) * 11 };
+  const at = (distance, sideways = 0) => ({
+    x: start.x + inward.x + dir.x * distance - dir.y * sideways,
+    y: start.y + inward.y + dir.y * distance + dir.x * sideways,
+  });
+  const tip = at(Math.min(46, length * 0.7));
+  const base = Math.min(46, length * 0.7) - 7;
+  const head = [tip, at(base, 4), at(base, -4)].map((p) => `${p.x},${p.y}`).join(' ');
+  const marker = svgEl('g', { class: 'origin' });
+  marker.append(
+    line(at(8), at(base), 'arrow'),
+    svgEl('polygon', { points: head }),
+    svgEl('circle', { cx: at(0).x, cy: at(0).y, r: 8 }),
+    svgEl('text', { x: at(0).x, y: at(0).y + 4, 'text-anchor': 'middle' }, '0'),
+  );
+
+  form.svg.replaceChildren(...walls, marker);
+  if (focused) form.svg.querySelector(`[data-wall="${focused}"]`)?.focus();
+}
+
+// The same wall and "0" corner, drawn on the 3D model.
+function drawModelGuide(form, room) {
+  const color = 0xfde047;
+  const wall = form.wall.value;
+  const { length, from, to } = wallEnds(room, wall);
+  const basis = wallBasis(wall);
+  const fromRight = form.side.value === 'right';
+  const start = fromRight ? to : from;
+  const sign = fromRight ? -1 : 1;
+  const dir = new THREE.Vector3(basis.tan.x * sign, 0, basis.tan.z * sign);
+  const inside = new THREE.Vector3(-basis.ex.x, 0, -basis.ex.z).multiplyScalar(0.04);
+
+  const geometry = new THREE.PlaneGeometry(length, room.height);
+  const face = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false,
+  }));
+  face.position.set((from.x + to.x) / 2 + inside.x, room.floor + room.height / 2, (from.z + to.z) / 2 + inside.z);
+  face.rotation.y = basis.rotY;
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color }));
+  edges.position.copy(face.position);
+  edges.rotation.y = basis.rotY;
+
+  const origin = new THREE.Vector3(start.x, room.floor + 0.06, start.z).add(inside);
+  const arrow = new THREE.ArrowHelper(dir, origin, Math.min(1.2, length * 0.6), color, 0.22, 0.14);
+  const zero = makeTextSprite('0', { color: '#1f2328', bg: '#fde047', scale: 0.5 });
+  zero.position.set(origin.x, room.floor + 0.36, origin.z);
+  guideGroup.add(face, edges, arrow, zero);
+}
+
+function refreshWallGuide() {
+  disposeGroup(guideGroup);
+  const form = openWallForm();
+  if (!form) return;
+  const edited = form.edited();
+  const room = edited ? roomOf(edited) : activeRoom();
+  drawWallPicker(form, room);
+  drawModelGuide(form, room);
 }
 
 // Leave every form's edit mode; changes already applied stay in the project.

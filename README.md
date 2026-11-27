@@ -22,3 +22,6 @@ npm start
 
 База даних створюється автоматично у `server/data/app.db`. Тести сервера:
 `npm test`.
+
+Забутий пароль можна задати заново: `npm run reset-password -- user@example.com`
+(у каталозі `server/`).

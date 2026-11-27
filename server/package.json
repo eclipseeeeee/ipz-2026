@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/index.js",
+    "reset-password": "node src/reset-password.js",
     "test": "node --test"
   },
   "dependencies": {

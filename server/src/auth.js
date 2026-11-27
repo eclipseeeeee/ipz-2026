@@ -9,7 +9,7 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
 
-async function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = randomBytes(16);
   const key = await scryptAsync(password, salt, 64, SCRYPT);
   return `${salt.toString('hex')}:${key.toString('hex')}`;

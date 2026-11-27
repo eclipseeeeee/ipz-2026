@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Візуалізація кімнати 3D — розрахунок площі стін</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script type="importmap">
     {
       "imports": {
@@ -222,7 +222,7 @@
         <div class="fields-2">
           <div class="field"><label for="doorType">Тип</label><select id="doorType"><option value="door">Двері</option><option value="arch">Арка</option></select></div>
           <div class="field"><label for="doorWall">Стіна</label><select id="doorWall"><option value="north">Північна</option><option value="south">Південна</option><option value="east">Східна</option><option value="west">Західна</option></select></div>
-          <div class="field"><label for="doorSide">Відлік зсуву</label><select id="doorSide"><option value="left">Від лівого кута</option><option value="right">Від правого кута</option></select></div>
+          <div class="field"><label for="doorSide">Зсув рахувати від</label><select id="doorSide"><option value="left">Лівий кут</option><option value="right">Правий кут</option></select></div>
           <div class="field"><label for="doorOffset">Зсув (м)</label><input type="number" id="doorOffset" min="0" step="0.1" value="1" /></div>
           <div class="field"><label for="doorWidth">Ширина (м)</label><input type="number" id="doorWidth" min="0.1" step="0.1" value="0.9" /></div>
           <div class="field"><label for="doorHeight">Висота (м)</label><input type="number" id="doorHeight" min="0.1" step="0.1" value="2.1" /></div>
@@ -252,7 +252,7 @@
         <div class="field"><label for="elemType">Тип</label><select id="elemType"><option value="socket">Розетка</option><option value="socket2">Розетка подвійна</option><option value="socket3">Розетка потрійна</option><option value="switch">Вимикач</option><option value="switch2">Вимикач подвійний</option><option value="switch3">Вимикач потрійний</option><option value="combo">Комбінований (розетка + вимикач)</option><option value="wireout">Вивід проводки (під інтерʼєр)</option><option value="panel">Електрощиток</option><option value="junction">Розподільча коробка</option></select></div>
         <div class="fields-2">
           <div class="field"><label for="elemWall">Стіна</label><select id="elemWall"><option value="north">Північна</option><option value="south">Південна</option><option value="east">Східна</option><option value="west">Західна</option></select></div>
-          <div class="field"><label for="elemSide">Відлік зсуву</label><select id="elemSide"><option value="left">Від лівого кута</option><option value="right">Від правого кута</option></select></div>
+          <div class="field"><label for="elemSide">Зсув рахувати від</label><select id="elemSide"><option value="left">Лівий кут</option><option value="right">Правий кут</option></select></div>
           <div class="field"><label for="elemOffset">Зсув (м)</label><input type="number" id="elemOffset" min="0" step="0.05" value="0.5" /></div>
           <div class="field"><label for="elemElevation">Висота від підлоги (м)</label><input type="number" id="elemElevation" min="0" step="0.05" value="0.3" /></div>
         </div>
@@ -274,7 +274,7 @@
         </div>
         <div id="lightWallFields" class="fields-2" hidden>
           <div class="field"><label for="lightWall">Стіна</label><select id="lightWall"><option value="north">Північна</option><option value="south">Південна</option><option value="east">Східна</option><option value="west">Західна</option></select></div>
-          <div class="field"><label for="lightSide">Відлік зсуву</label><select id="lightSide"><option value="left">Від лівого кута</option><option value="right">Від правого кута</option></select></div>
+          <div class="field"><label for="lightSide">Зсув рахувати від</label><select id="lightSide"><option value="left">Лівий кут</option><option value="right">Правий кут</option></select></div>
           <div class="field"><label for="lightOffset">Зсув (м)</label><input type="number" id="lightOffset" min="0" step="0.05" value="1" /></div>
           <div class="field"><label for="lightElevation">Висота від підлоги (м)</label><input type="number" id="lightElevation" min="0" step="0.05" value="2" /></div>
         </div>
@@ -288,7 +288,7 @@
         <div class="fields-2">
           <div class="field"><label for="objType">Тип</label><select id="objType"><option value="picture">Картина</option><option value="mirror">Дзеркало</option></select></div>
           <div class="field"><label for="objWall">Стіна</label><select id="objWall"><option value="north">Північна</option><option value="south">Південна</option><option value="east">Східна</option><option value="west">Західна</option></select></div>
-          <div class="field"><label for="objSide">Відлік зсуву</label><select id="objSide"><option value="left">Від лівого кута</option><option value="right">Від правого кута</option></select></div>
+          <div class="field"><label for="objSide">Зсув рахувати від</label><select id="objSide"><option value="left">Лівий кут</option><option value="right">Правий кут</option></select></div>
           <div class="field"><label for="objOffset">Зсув до центру (м)</label><input type="number" id="objOffset" min="0" step="0.05" value="1.5" /></div>
           <div class="field"><label for="objElevation">Висота центру (м)</label><input type="number" id="objElevation" min="0" step="0.05" value="1.5" /></div>
           <div class="field" id="objColorField"><label for="objColor">Колір рамки</label><input type="color" id="objColor" value="#8b5a2b" /></div>
@@ -465,6 +465,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>

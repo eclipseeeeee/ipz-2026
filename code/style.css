@@ -544,6 +544,41 @@ body {
   column-gap: 10px;
 }
 
+.wall-picker {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wall-picker svg {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+.wall-picker .wall { cursor: pointer; outline: none; }
+.wall-picker .hit { stroke: transparent; stroke-width: 18; }
+.wall-picker .face { stroke: var(--border-strong); stroke-width: 4; stroke-linecap: round; }
+.wall-picker text { fill: var(--muted); font-size: 11px; }
+.wall-picker .wall:hover .face,
+.wall-picker .wall:focus-visible .face { stroke: var(--accent); }
+.wall-picker .wall:hover text,
+.wall-picker .wall:focus-visible text { fill: var(--accent); }
+.wall-picker .wall.chosen .face { stroke: #fde047; stroke-width: 6; }
+.wall-picker .wall.chosen text { fill: #fde047; font-weight: 700; }
+.wall-picker .origin { pointer-events: none; }
+.wall-picker .origin .arrow { stroke: #fde047; stroke-width: 2; }
+.wall-picker .origin polygon,
+.wall-picker .origin circle { fill: #fde047; }
+.wall-picker .origin text { fill: #1f2328; font-size: 11px; font-weight: 700; }
+
 #selectionActions {
   display: flex;
   gap: 8px;
