@@ -53,8 +53,16 @@ const state = {
 // Snapshot of the default (empty) state — used to start a fresh project.
 const INITIAL = JSON.parse(JSON.stringify(state));
 
-// Whether a project is open. Until then only the "Файл" tab is usable.
+// Whether a project is open. Until then only the start page is usable.
 let hasProject = false;
+
+// Editor: active tool, the selected object {kind, id} and the kind being added through the form.
+let tool = 'room';
+let selection = null;
+let adding = null;
+let editRecorded = false; // an undo snapshot was taken for the current edit
+let editingLightId = null;
+let snapLight = null;
 
 // id of the door currently being edited (null = add mode)
 let editingId = null;
@@ -288,6 +296,13 @@ function buildScene() {
 
   // Name / dimension labels for all objects
   addObjectLabels();
+
+  // The selected object may have just been removed.
+  if (selection && !findSelected()) {
+    selection = null;
+    renderInspector();
+  }
+  highlightSelection();
 
   // Drywall sheet layout overlay
   buildDrywallOverlay();
@@ -563,9 +578,10 @@ function addWallObjectMesh(obj) {
   const group = new THREE.Group();
   group.userData = { kind: 'wallobj', id: obj.id };
   group.position.set(base.x - b.ex.x * t, cur().floor + obj.elevation, base.z - b.ex.z * t);
-  const u = new THREE.Vector3(b.tan.x, 0, b.tan.z).normalize();
   const up = new THREE.Vector3(0, 1, 0);
   const n = new THREE.Vector3(-b.ex.x, 0, -b.ex.z).normalize(); // interior normal
+  // The basis must be right-handed (x = y × z), otherwise the result is not a rotation.
+  const u = new THREE.Vector3().crossVectors(up, n);
   group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, up, n));
 
   // Frame (slightly larger, sitting against the wall)
@@ -774,7 +790,7 @@ function updateDrywallHover(cx, cy) {
     dwHover.material.emissive.setHex(0xffffff);
     dwHover.material.emissiveIntensity = 0.35;
   }
-  renderer.domElement.style.cursor = dwHover ? 'pointer' : (interactionMode === 'orbit' ? '' : 'crosshair');
+  renderer.domElement.style.cursor = dwHover ? 'pointer' : '';
 }
 
 // Clip a surface opening to one cell → hole rect in u/v coords, or null.
@@ -1277,8 +1293,8 @@ function animate() {
 window.addEventListener('resize', resize);
 
 // ---------- Tab switching ----------
-// The single WebGL canvas is moved into whichever 3D tab (constructor / wire)
-// is active, or parked in a hidden holder for the other tabs.
+// The single WebGL canvas is moved into the editor tab when it is active,
+// or parked in a hidden holder for the other tabs.
 function switchTab(name) {
   if (!hasProject && name !== 'file') return; // other tabs locked until a project exists
   document.querySelectorAll('.tab-btn').forEach((b) => {
@@ -1295,8 +1311,6 @@ function switchTab(name) {
   } else {
     document.getElementById('canvas-holder').appendChild(wrap);
   }
-  if (name === 'wire') setMode('wire');
-  else if (name === 'constructor') setMode('orbit');
 }
 
 document.querySelectorAll('.tab-btn').forEach((b) => {
@@ -1308,7 +1322,7 @@ document.getElementById('homeBtn').addEventListener('click', () => switchTab('fi
 // "no project yet" vs "project open" states.
 function setHasProject(v) {
   hasProject = v;
-  ['constructor', 'wire', 'calc'].forEach((t) => {
+  ['constructor', 'calc'].forEach((t) => {
     const btn = document.querySelector(`.tab-btn[data-tab="${t}"]`);
     if (btn) btn.disabled = !v;
   });
@@ -1357,7 +1371,23 @@ function computeAreas() {
 
 // ---------- UI rendering ----------
 const els = {
-  roomSelect: document.getElementById('roomSelect'),
+  roomChips: document.getElementById('roomChips'),
+  copyRoomBtn: document.getElementById('copyRoomBtn'),
+  inspector: document.getElementById('inspector'),
+  selectionActions: document.getElementById('selectionActions'),
+  duplicateBtn: document.getElementById('duplicateBtn'),
+  deleteBtn: document.getElementById('deleteBtn'),
+  sceneHint: document.getElementById('sceneHint'),
+  undoBtn: document.getElementById('undoBtn'),
+  frameBtn: document.getElementById('frameBtn'),
+  lightFormTitle: document.getElementById('lightFormTitle'),
+  cancelLightBtn: document.getElementById('cancelLightBtn'),
+  selWireRoute: document.getElementById('selWireRoute'),
+  selWireCable: document.getElementById('selWireCable'),
+  selWireCores: document.getElementById('selWireCores'),
+  selWireDiam: document.getElementById('selWireDiam'),
+  selWireCeiling: document.getElementById('selWireCeiling'),
+  selWireLength: document.getElementById('selWireLength'),
   addRoomBtn: document.getElementById('addRoomBtn'),
   delRoomBtn: document.getElementById('delRoomBtn'),
   roomName: document.getElementById('roomName'),
@@ -1378,6 +1408,7 @@ const els = {
   showDims: document.getElementById('showDims'),
   showDoorRuler: document.getElementById('showDoorRuler'),
   showDrywall: document.getElementById('showDrywall'),
+  viewDrywall: document.getElementById('viewDrywall'),
   showLeftovers: document.getElementById('showLeftovers'),
   useLeftovers: document.getElementById('useLeftovers'),
   dwOrient: document.getElementById('dwOrient'),
@@ -1512,19 +1543,12 @@ function renderDoorList() {
     const edit = document.createElement('button');
     edit.className = 'edit';
     edit.textContent = 'Редагувати';
-    edit.addEventListener('click', () => startEdit(door.id));
+    edit.addEventListener('click', () => select('door', door.id));
 
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = 'Видалити';
-    del.addEventListener('click', () => {
-      pushHistory();
-      if (door.id === editingId) cancelEdit();
-      state.doors = state.doors.filter((d) => d.id !== door.id);
-      buildScene();
-      renderDoorList();
-      renderResults();
-    });
+    del.addEventListener('click', () => removeDoor(door.id));
 
     actions.appendChild(edit);
     actions.appendChild(del);
@@ -1533,6 +1557,15 @@ function renderDoorList() {
     li.appendChild(actions);
     els.doorList.appendChild(li);
   });
+}
+
+function removeDoor(id) {
+  pushHistory();
+  if (id === editingId) cancelEdit();
+  state.doors = state.doors.filter((d) => d.id !== id);
+  buildScene();
+  renderDoorList();
+  renderResults();
 }
 
 function renderResults() {
@@ -1557,6 +1590,28 @@ function renderResults() {
       row('Разом: чиста площа', t.net, true);
   }
   els.results.innerHTML = html;
+
+  const net = `${computeAreas().net.toFixed(2)} м²`;
+  const rooms = plural(state.rooms.length, 'кімната', 'кімнати', 'кімнат');
+  setCard('areas', net, 'чиста площа без прорізів');
+  document.getElementById('calcSummary').textContent = `${rooms} · чиста площа стін ${net}`;
+}
+
+const pluralRules = new Intl.PluralRules('uk-UA');
+function plural(n, one, few, many) {
+  return `${n} ${{ one, few }[pluralRules.select(n)] || many}`;
+}
+
+// Headline figure on a calculation card.
+function setCard(id, value, note) {
+  const card = document.querySelector(`[data-card="${id}"]`);
+  card.querySelector('.calc-card-value').textContent = value;
+  card.querySelector('.calc-card-note').textContent = note;
+}
+
+function showCalc(id) {
+  document.querySelectorAll('[data-card]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.card === id)));
+  document.querySelectorAll('[data-calc]').forEach((p) => { p.hidden = p.dataset.calc !== id; });
 }
 
 function row(label, value, total = false) {
@@ -1586,6 +1641,7 @@ function numVal(id, fallback) {
 }
 
 function renderCalculations() {
+  renderResults();
   renderGkCalc();
   renderRailCalc();
   renderPlinthCalc();
@@ -1602,6 +1658,7 @@ function renderPlinthCalc() {
   const doCeiling = document.getElementById('plinthCeiling')?.checked;
   const piece = numVal('plinthPiece', 2.5);
   const waste = numVal('plinthWaste', 5);
+  setCard('plinth', '—', 'уточніть параметри');
   if (piece <= 0) { out.innerHTML = '<p class="calc-empty">Вкажіть коректну довжину планки.</p>'; return; }
   if (!doFloor && !doCeiling) { out.innerHTML = '<p class="calc-empty">Оберіть підлоговий та/або стельовий плінтус.</p>'; return; }
 
@@ -1634,6 +1691,8 @@ function renderPlinthCalc() {
   }
   html += calcRow(`Разом планок (${round2(piece)} м, запас ${round2(waste)}%)`, `${totalPieces} шт`, true);
   out.innerHTML = html;
+  const kinds = [doFloor && 'підлоговий', doCeiling && 'стельовий'].filter(Boolean).join(' і ');
+  setCard('plinth', plural(totalPieces, 'планка', 'планки', 'планок'), kinds);
 }
 
 // Sheet-by-sheet drywall layout (numbers + cut sizes) for selected surfaces.
@@ -1641,6 +1700,7 @@ function renderDrywallCalc() {
   const out = document.getElementById('dwResults');
   if (!out) return;
   const plan = computeDrywallPlan();
+  setCard('cut', '—', 'уточніть параметри гіпсокартону');
   if (!plan) { out.innerHTML = '<p class="calc-empty">Вкажіть коректний розмір плити.</p>'; return; }
   if (plan.empty) { out.innerHTML = '<p class="calc-empty">Оберіть стіни та/або стелю у блоці «Гіпсокартон».</p>'; return; }
 
@@ -1676,6 +1736,7 @@ function renderDrywallCalc() {
   html += calcRow('Залишків (шт)', `${offs.length} шт`);
   html += calcRow('Придатних залишків', `${round2(plan.leftover)} м²`);
   out.innerHTML = html;
+  setCard('cut', plural(bought, 'плита', 'плити', 'плит'), 'нові плити за точною розкладкою');
 }
 
 // BLOCK 1: гіпсокартон
@@ -1727,6 +1788,11 @@ function renderGkCalc() {
     html = `<p class="calc-empty">Вкажіть коректний розмір листа.</p>`;
   }
   out.innerHTML = html;
+  if (sheetArea > 0 && (stene || ceiling)) {
+    setCard('board', plural(totalSheets, 'лист', 'листи', 'листів'), `оцінка за площею, відходи ${round2(waste)} %`);
+  } else {
+    setCard('board', '—', 'уточніть параметри');
+  }
 }
 
 // BLOCK 2: рейки/профілі на стелю
@@ -1737,6 +1803,7 @@ function renderRailCalc() {
   const stock = numVal('railStock', 3);
 
   if (step <= 0 || stock <= 0) {
+    setCard('rails', '—', 'уточніть параметри');
     out.innerHTML = `<p class="calc-empty">Вкажіть коректні крок та довжину профілю.</p>`;
     return;
   }
@@ -1766,6 +1833,8 @@ function renderRailCalc() {
     calcRow('Краби (зʼєднувачі)', `${crabs} шт`) +
     `<p class="calc-note">Припущення: несучі ряди CD з кроком ${round2(step)} м, ` +
     `підвіси кожні 0.6 м, краби на перетинах сітки (поперечні CD кожні ${round2(step)} м).</p>`;
+  setCard('rails', plural(platesUD + platesCD, 'планка', 'планки', 'планок'),
+    `${plural(hangers, 'підвіс', 'підвіси', 'підвісів')} і ${plural(crabs, 'краб', 'краби', 'крабів')}`);
 }
 
 // BLOCK 3: детальна довжина проводки
@@ -1775,6 +1844,7 @@ function renderWireCalc() {
   const slack = numVal('wireSlack', 15);
 
   if (state.wires.length === 0) {
+    setCard('wires', '0 м', 'проводки ще немає');
     out.innerHTML = `<p class="calc-empty">Проводки ще немає.</p>`;
     return;
   }
@@ -1801,6 +1871,8 @@ function renderWireCalc() {
   html += calcRow('Сумарна довжина', `${round2(total).toFixed(2)} м`, true);
   html += calcRow(`Сумарна з запасом (${round2(slack)}%)`, `${round2(withSlack).toFixed(2)} м`, true);
   out.innerHTML = html;
+  setCard('wires', `${round2(withSlack).toFixed(2)} м`,
+    `${plural(state.wires.length, 'провід', 'проводи', 'проводів')}, запас ${round2(slack)} %`);
 }
 
 // Recompute calculations when the calc tab is opened or its inputs change.
@@ -1820,11 +1892,27 @@ function onCalcInput() {
   el.addEventListener('change', onCalcInput);
 });
 
-// Drywall layout controls.
-els.showDrywall.addEventListener('change', () => {
-  state.showDrywall = els.showDrywall.checked;
-  buildScene();
+document.querySelectorAll('[data-card]').forEach((card) => {
+  card.addEventListener('click', () => showCalc(card.dataset.card));
 });
+showCalc('areas');
+
+// The same switch is on the calculations tab and in the editor's "Вигляд" tool.
+function setShowDrywall(show) {
+  state.showDrywall = els.showDrywall.checked = els.viewDrywall.checked = show;
+  buildScene();
+}
+
+// The layout can only be seen on the model, which lives in the editor tab.
+document.getElementById('openModelBtn').addEventListener('click', () => {
+  switchTab('constructor');
+  setTool('view');
+  setShowDrywall(true);
+});
+
+// Drywall layout controls.
+els.showDrywall.addEventListener('change', () => setShowDrywall(els.showDrywall.checked));
+els.viewDrywall.addEventListener('change', () => setShowDrywall(els.viewDrywall.checked));
 els.showLeftovers.addEventListener('change', () => {
   state.showLeftovers = els.showLeftovers.checked;
   if (state.showDrywall) buildScene();
@@ -1891,10 +1979,33 @@ function onRoomChange() {
 
 // ---------- Room management ----------
 function renderRoomSelect() {
-  const curVal = state.activeRoom;
-  els.roomSelect.innerHTML = state.rooms
-    .map((r) => `<option value="${r.id}"${r.id === curVal ? ' selected' : ''}>${r.name}</option>`)
-    .join('');
+  const chips = state.rooms.map((room) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'room-chip';
+    chip.textContent = room.name;
+    chip.setAttribute('aria-pressed', String(room.id === activeRoom().id));
+    chip.addEventListener('click', () => {
+      deselect();
+      setActiveRoom(room.id);
+    });
+    return chip;
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'room-chip add';
+  add.textContent = '+';
+  add.title = 'Нова кімната';
+  add.setAttribute('aria-label', 'Нова кімната');
+  add.addEventListener('click', () => els.addRoomBtn.click());
+  els.roomChips.replaceChildren(...chips, add);
+}
+
+function setActiveRoom(id) {
+  state.activeRoom = id;
+  renderRoomSelect();
+  syncRoomInputs();
+  renderResults();
 }
 
 // Load the active room's fields into the "Кімнати" inputs.
@@ -1915,17 +2026,22 @@ function syncRoomInputs() {
   els.thickW.value = th.west ?? 0.1;
 }
 
-els.roomSelect.addEventListener('change', () => {
-  state.activeRoom = els.roomSelect.value;
-  syncRoomInputs();
-  renderResults();
+els.addRoomBtn.addEventListener('click', () => addRoom());
+els.copyRoomBtn.addEventListener('click', () => {
+  const source = activeRoom();
+  addRoom({
+    name: `${source.name} (копія)`,
+    width: source.width, length: source.length, height: source.height, floor: source.floor,
+    thickness: { ...source.thickness },
+  });
 });
 
-els.addRoomBtn.addEventListener('click', () => {
+function addRoom(overrides = {}) {
+  deselect();
   pushHistory();
   const seq = state.rooms.length + 1;
   const prev = state.rooms[state.rooms.length - 1];
-  const room = defaultRoom(seq);
+  const room = { ...defaultRoom(seq), ...overrides };
   // avoid id collisions after deletions
   while (state.rooms.some((r) => r.id === room.id)) room.id = room.id + 'x';
   // place the new room to the right of the previous one, sharing a wall line
@@ -1939,7 +2055,7 @@ els.addRoomBtn.addEventListener('click', () => {
   frameCamera();
   renderResults();
   renderCalculations();
-});
+}
 
 els.delRoomBtn.addEventListener('click', () => {
   if (state.rooms.length <= 1) return; // keep at least one room
@@ -2071,12 +2187,18 @@ function startEdit(id) {
   doorFormImage = door.image || null;
   els.doorImageFile.value = '';
   updateDoorFormVisibility();
-  els.doorFormTitle.textContent = 'Редагувати двері';
-  els.addDoorBtn.textContent = 'Зберегти зміни';
+  els.doorFormTitle.textContent = 'Двері';
+  els.addDoorBtn.textContent = 'Готово';
   els.cancelEditBtn.hidden = false;
   els.doorError.textContent = '';
   renderDoorList();
-  els.doorWall.focus();
+}
+
+// One undo snapshot per edit, taken before its first change.
+function recordEdit() {
+  if (editRecorded) return;
+  pushHistory();
+  editRecorded = true;
 }
 
 // Leave edit/draft mode without touching state.doors.
@@ -2084,7 +2206,7 @@ function endDoorEdit() {
   editingId = null;
   isDraftDoor = false;
   snapDoor = null;
-  els.doorFormTitle.textContent = 'Двері';
+  els.doorFormTitle.textContent = 'Нові двері';
   els.addDoorBtn.textContent = 'Додати двері';
   els.cancelEditBtn.hidden = true;
   els.doorError.textContent = '';
@@ -2122,6 +2244,7 @@ els.addDoorBtn.addEventListener('click', () => {
     const door = state.doors.find((d) => d.id === editingId);
     if (door) Object.assign(door, data);
   } else {
+    pushHistory();
     state.doors.push({ id: 'd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...data });
   }
   endDoorEdit(); // keep the item; return to a clean add form
@@ -2141,6 +2264,7 @@ function liveDoorUpdate() {
     state.doors.push({ id: editingId, ...data });
     els.cancelEditBtn.hidden = false;
   } else {
+    if (!isDraftDoor) recordEdit();
     const door = state.doors.find((d) => d.id === editingId);
     if (door) Object.assign(door, data);
   }
@@ -2245,8 +2369,8 @@ function startElemEdit(id) {
   els.elemOffset.value = el.offset;
   els.elemElevation.value = el.elevation;
   syncElemSizeRow(el);
-  els.elemFormTitle.textContent = 'Редагувати елемент';
-  els.addElemBtn.textContent = 'Зберегти зміни';
+  els.elemFormTitle.textContent = elemLabel(el);
+  els.addElemBtn.textContent = 'Готово';
   els.cancelElemBtn.hidden = false;
   els.elemError.textContent = '';
   renderElemList();
@@ -2256,7 +2380,7 @@ function endElemEdit() {
   editingElemId = null;
   isDraftElem = false;
   snapElem = null;
-  els.elemFormTitle.textContent = 'Електрика';
+  els.elemFormTitle.textContent = 'Новий елемент';
   els.addElemBtn.textContent = 'Додати елемент';
   els.cancelElemBtn.hidden = true;
   els.elemError.textContent = '';
@@ -2291,6 +2415,7 @@ els.addElemBtn.addEventListener('click', () => {
     const el = state.elements.find((e) => e.id === editingElemId);
     if (el) { delete el.w; delete el.h; Object.assign(el, data); }
   } else {
+    pushHistory();
     state.elements.push({ id: 'e-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...data });
   }
   endElemEdit();
@@ -2309,6 +2434,7 @@ function liveElemUpdate() {
     state.elements.push({ id: editingElemId, ...data });
     els.cancelElemBtn.hidden = false;
   } else {
+    if (!isDraftElem) recordEdit();
     const el = state.elements.find((e) => e.id === editingElemId);
     if (el) { delete el.w; delete el.h; Object.assign(el, data); }
   }
@@ -2381,7 +2507,7 @@ function renderElemList() {
     const edit = document.createElement('button');
     edit.className = 'edit';
     edit.textContent = 'Редагувати';
-    edit.addEventListener('click', () => startElemEdit(el.id));
+    edit.addEventListener('click', () => select('element', el.id));
 
     const del = document.createElement('button');
     del.className = 'del';
@@ -2472,39 +2598,50 @@ function renderWireList() {
       ? `<strong>${nodeLabel(from)}</strong> → <strong>${nodeLabel(to)}</strong>${route}<br>${spec}`
       : '<em>невідомі елементи</em>';
 
+    const dot = document.createElement('span');
+    dot.className = `dot ${wireIsRouted(wire) ? 'routed' : 'straight'}`;
+
     const actions = document.createElement('span');
     actions.className = 'actions';
-    const par = document.createElement('button');
-    par.className = 'edit';
-    par.textContent = 'Паралельний';
-    par.addEventListener('click', () => {
-      pushHistory();
-      const lane = Math.max(0, ...state.wires
-        .filter((w) => w.from === wire.from && w.to === wire.to).map((w) => w.lane || 0)) + 1;
-      state.wires.push({
-        id: 'w-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-        from: wire.from, to: wire.to, ceiling: wire.ceiling,
-        cable: wire.cable, cores: wire.cores, diam: wire.diam, lane,
-      });
-      buildScene();
-      renderWireList();
-    });
+    const edit = document.createElement('button');
+    edit.className = 'edit';
+    edit.textContent = 'Вибрати';
+    edit.addEventListener('click', () => select('wire', wire.id));
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = 'Видалити';
-    del.addEventListener('click', () => {
-      pushHistory();
-      state.wires = state.wires.filter((wr) => wr.id !== wire.id);
-      buildScene();
-      renderWireList();
-    });
-    actions.appendChild(par);
+    del.addEventListener('click', () => removeWire(wire.id));
+    actions.appendChild(edit);
     actions.appendChild(del);
 
+    li.appendChild(dot);
     li.appendChild(info);
     li.appendChild(actions);
     els.wireList.appendChild(li);
   });
+}
+
+function removeWire(id) {
+  pushHistory();
+  state.wires = state.wires.filter((wr) => wr.id !== id);
+  buildScene();
+  renderWireList();
+}
+
+// Adds a second cable beside an existing one and returns it.
+function addParallelWire(wire) {
+  pushHistory();
+  const lane = Math.max(0, ...state.wires
+    .filter((w) => w.from === wire.from && w.to === wire.to).map((w) => w.lane || 0)) + 1;
+  const copy = {
+    id: 'w-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    from: wire.from, to: wire.to, ceiling: wire.ceiling,
+    cable: wire.cable, cores: wire.cores, diam: wire.diam, lane,
+  };
+  state.wires.push(copy);
+  buildScene();
+  renderWireList();
+  return copy;
 }
 
 // ---------- Ceiling lights UI ----------
@@ -2515,12 +2652,12 @@ function updateLightFormVisibility() {
 }
 els.lightMount.addEventListener('change', updateLightFormVisibility);
 
-els.addLightBtn.addEventListener('click', () => {
+// Validate the light form. Returns the light's fields or null (sets the error).
+function readLightForm() {
   els.lightError.textContent = '';
-  pushHistory();
-  setRoomCtx(activeRoom());
+  const edited = editingLightId ? state.lights.find((l) => l.id === editingLightId) : null;
+  setRoomCtx(edited ? roomOf(edited) : activeRoom());
   const room = cur().id;
-  const id = 'lt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   if (els.lightMount.value === 'wall') {
     const wall = els.lightWall.value;
     const side = els.lightSide.value === 'right' ? 'right' : 'left';
@@ -2528,31 +2665,117 @@ els.addLightBtn.addEventListener('click', () => {
     const elevation = parseFloat(els.lightElevation.value);
     if (!isFinite(offset) || !isFinite(elevation) || offset < 0 || elevation < 0) {
       els.lightError.textContent = 'Введіть коректні значення.';
-      return;
+      return null;
     }
     if (offset > wallLength(wall) + 1e-9 || elevation > cur().height + 1e-9) {
       els.lightError.textContent = 'Значення виходять за межі стіни.';
-      return;
+      return null;
     }
-    state.lights.push({ id, mount: 'wall', wall, side, offset, elevation, room });
-  } else {
-    const x = parseFloat(els.lightX.value);
-    const z = parseFloat(els.lightZ.value);
-    if (!isFinite(x) || !isFinite(z) || x < 0 || z < 0) {
-      els.lightError.textContent = 'Введіть коректні координати.';
-      return;
-    }
-    if (x > cur().width + 1e-9 || z > cur().length + 1e-9) {
-      els.lightError.textContent =
-        `Координати виходять за межі кімнати (${round2(cur().width)}×${round2(cur().length)} м).`;
-      return;
-    }
-    state.lights.push({ id, mount: 'ceiling', x, z, room });
+    return { mount: 'wall', wall, side, offset, elevation, room };
   }
+  const x = parseFloat(els.lightX.value);
+  const z = parseFloat(els.lightZ.value);
+  if (!isFinite(x) || !isFinite(z) || x < 0 || z < 0) {
+    els.lightError.textContent = 'Введіть коректні координати.';
+    return null;
+  }
+  if (x > cur().width + 1e-9 || z > cur().length + 1e-9) {
+    els.lightError.textContent =
+      `Координати виходять за межі кімнати (${round2(cur().width)}×${round2(cur().length)} м).`;
+    return null;
+  }
+  return { mount: 'ceiling', x, z, room };
+}
+
+// Replace a light's fields, dropping those of the other mount type.
+function assignLight(light, data) {
+  ['x', 'z', 'wall', 'side', 'offset', 'elevation'].forEach((key) => delete light[key]);
+  Object.assign(light, data);
+}
+
+function refreshLights() {
   buildScene();
   renderLightList();
   renderWireOptions(); // lights are wire endpoints too
+  renderWireList();
+}
+
+function startLightEdit(id) {
+  const light = state.lights.find((l) => l.id === id);
+  if (!light) return;
+  editingLightId = id;
+  snapLight = { ...light };
+  els.lightMount.value = light.mount;
+  if (light.mount === 'wall') {
+    els.lightWall.value = light.wall;
+    els.lightSide.value = light.side || 'left';
+    els.lightOffset.value = light.offset;
+    els.lightElevation.value = light.elevation;
+  } else {
+    els.lightX.value = light.x;
+    els.lightZ.value = light.z;
+  }
+  updateLightFormVisibility();
+  els.lightFormTitle.textContent = 'Світильник';
+  els.addLightBtn.textContent = 'Готово';
+  els.cancelLightBtn.hidden = false;
+  els.lightError.textContent = '';
+  renderLightList();
+}
+
+function endLightEdit() {
+  editingLightId = null;
+  snapLight = null;
+  els.lightFormTitle.textContent = 'Новий світильник';
+  els.addLightBtn.textContent = 'Додати світильник';
+  els.cancelLightBtn.hidden = true;
+  els.lightError.textContent = '';
+  renderLightList();
+}
+
+els.addLightBtn.addEventListener('click', () => {
+  const data = readLightForm();
+  if (!data) return;
+  if (editingLightId) {
+    const light = state.lights.find((l) => l.id === editingLightId);
+    if (light) assignLight(light, data);
+    endLightEdit();
+  } else {
+    pushHistory();
+    state.lights.push({ id: 'lt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...data });
+  }
+  refreshLights();
 });
+
+els.cancelLightBtn.addEventListener('click', () => {
+  const light = state.lights.find((l) => l.id === editingLightId);
+  if (light && snapLight) assignLight(light, snapLight);
+  endLightEdit();
+  refreshLights();
+});
+
+// Live changes while an existing light is selected.
+['lightMount', 'lightWall', 'lightSide', 'lightOffset', 'lightElevation', 'lightX', 'lightZ'].forEach((id) => {
+  const apply = () => {
+    if (!editingLightId) return;
+    const data = readLightForm();
+    const light = state.lights.find((l) => l.id === editingLightId);
+    if (!data || !light) return;
+    recordEdit();
+    assignLight(light, data);
+    refreshLights();
+  };
+  els[id].addEventListener('input', apply);
+  els[id].addEventListener('change', apply);
+});
+
+function removeLight(id) {
+  pushHistory();
+  if (id === editingLightId) endLightEdit();
+  state.lights = state.lights.filter((lt) => lt.id !== id);
+  dropNodeRefs(id);
+  refreshLights();
+}
 
 function renderLightList() {
   els.lightList.innerHTML = '';
@@ -2572,18 +2795,16 @@ function renderLightList() {
       : `<strong>Світильник — стеля</strong><br>X ${round2(light.x)} м · Z ${round2(light.z)} м`;
     const actions = document.createElement('span');
     actions.className = 'actions';
+    if (light.id === editingLightId) li.className = 'editing';
+    const edit = document.createElement('button');
+    edit.className = 'edit';
+    edit.textContent = 'Редагувати';
+    edit.addEventListener('click', () => select('light', light.id));
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = 'Видалити';
-    del.addEventListener('click', () => {
-      pushHistory();
-      state.lights = state.lights.filter((lt) => lt.id !== light.id);
-      dropNodeRefs(light.id);
-      buildScene();
-      renderLightList();
-      renderWireOptions();
-      renderWireList();
-    });
+    del.addEventListener('click', () => removeLight(light.id));
+    actions.appendChild(edit);
     actions.appendChild(del);
     li.appendChild(info);
     li.appendChild(actions);
@@ -2644,8 +2865,8 @@ function startObjEdit(id) {
   objFormImage = obj.image || null;
   els.objImageFile.value = '';
   updateObjFormVisibility();
-  els.objFormTitle.textContent = 'Редагувати предмет';
-  els.addObjBtn.textContent = 'Зберегти зміни';
+  els.objFormTitle.textContent = objTypeLabels[obj.type];
+  els.addObjBtn.textContent = 'Готово';
   els.cancelObjBtn.hidden = false;
   els.objError.textContent = '';
   renderObjList();
@@ -2655,7 +2876,7 @@ function endObjEdit() {
   editingObjId = null;
   isDraftObj = false;
   snapObj = null;
-  els.objFormTitle.textContent = 'Предмети на стіні';
+  els.objFormTitle.textContent = 'Новий предмет';
   els.addObjBtn.textContent = 'Додати предмет';
   els.cancelObjBtn.hidden = true;
   els.objError.textContent = '';
@@ -2679,6 +2900,7 @@ function liveObjUpdate() {
     state.wallObjects.push({ id: editingObjId, ...data });
     els.cancelObjBtn.hidden = false;
   } else {
+    if (!isDraftObj) recordEdit();
     const obj = state.wallObjects.find((o) => o.id === editingObjId);
     if (obj) Object.assign(obj, data);
   }
@@ -2709,6 +2931,7 @@ els.addObjBtn.addEventListener('click', () => {
     const obj = state.wallObjects.find((o) => o.id === editingObjId);
     if (obj) Object.assign(obj, data);
   } else {
+    pushHistory();
     state.wallObjects.push({ id: 'o-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...data });
   }
   endObjEdit();
@@ -2767,7 +2990,7 @@ function renderObjList() {
     const edit = document.createElement('button');
     edit.className = 'edit';
     edit.textContent = 'Редагувати';
-    edit.addEventListener('click', () => startObjEdit(obj.id));
+    edit.addEventListener('click', () => select('wallobj', obj.id));
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = 'Видалити';
@@ -2792,7 +3015,7 @@ function syncInputsFromState() {
   els.showDoorLabels.checked = state.showDoorLabels;
   els.showDims.checked = state.showDims;
   els.showDoorRuler.checked = state.showDoorRuler;
-  els.showDrywall.checked = state.showDrywall;
+  els.showDrywall.checked = els.viewDrywall.checked = state.showDrywall;
   els.showLeftovers.checked = state.showLeftovers;
   els.useLeftovers.checked = state.useLeftovers;
   els.dwOrient.value = state.dwOrient;
@@ -2927,6 +3150,8 @@ function clearEditor() {
   cancelEdit();
   cancelElemEdit();
   cancelObjEdit();
+  endLightEdit();
+  selection = null;
   resetState();
   fileHandle = null;
   history.length = 0;
@@ -2943,6 +3168,7 @@ function clearEditor() {
   renderLightList();
   renderObjList();
   renderCalculations();
+  setTool('room');
 }
 
 function openBlankProject() {
@@ -2953,7 +3179,9 @@ function openBlankProject() {
 
 function openProjectData(data, handle) {
   history.length = 0; // undo must never bring back another project's state
+  deselect();
   applyImported(data);
+  setTool('room');
   fileHandle = handle;
 }
 
@@ -3015,6 +3243,7 @@ function applyImported(data, opts = {}) {
 
   cancelEdit();
   cancelElemEdit();
+  endLightEdit();
 
   // Rooms: v2 carries an array; v1 files described a single room inline.
   const rooms = [];
@@ -3224,6 +3453,7 @@ function init() {
   renderLightList();
   renderObjList();
   renderCalculations();
+  setTool('room');
   animate();
   home = initHome({
     serialize: serializeState,
@@ -3236,8 +3466,352 @@ function init() {
   });
 }
 
+// ---------- Editor: tools, selection and the inspector ----------
+const toolHints = {
+  default: 'Тягніть обʼєкт, щоб перемістити; порожнє місце обертає сцену. Клацання відкриває параметри.',
+  wire: 'Тягніть від елемента до елемента, щоб прокласти провід. Клацання відкриває параметри.',
+};
+const listPanes = {
+  room: 'room', view: 'room', door: 'list-door', electric: 'list-electric',
+  light: 'list-light', object: 'list-object', wire: 'list-wire',
+};
+const selectionLists = {
+  door: () => state.doors,
+  element: () => state.elements,
+  wallobj: () => state.wallObjects,
+  light: () => state.lights,
+  wire: () => state.wires,
+};
+let hintTimer = 0;
+
+function findSelected() {
+  return selection ? selectionLists[selection.kind]().find((item) => item.id === selection.id) : undefined;
+}
+
+function showHint(text) {
+  clearTimeout(hintTimer);
+  els.sceneHint.textContent = text || toolHints[tool] || toolHints.default;
+  if (text) hintTimer = setTimeout(() => showHint(), 3500);
+}
+
+function renderInspector() {
+  const pane = selection?.kind || adding || listPanes[tool];
+  els.inspector.querySelectorAll('.pane').forEach((p) => { p.hidden = p.dataset.pane !== pane; });
+  els.selectionActions.hidden = !selection;
+  els.duplicateBtn.textContent = selection?.kind === 'wire' ? 'Паралельний провід' : 'Дублювати';
+  if (selection?.kind === 'wire') syncWirePane();
+}
+
+// Leave every form's edit mode; changes already applied stay in the project.
+function endEditing() {
+  if (editingId) endDoorEdit();
+  if (editingElemId) endElemEdit();
+  if (editingObjId) endObjEdit();
+  if (editingLightId) endLightEdit();
+  editRecorded = false;
+}
+
+function deselect() {
+  const had = selection;
+  endEditing();
+  selection = null;
+  adding = null;
+  renderInspector();
+  if (had) buildScene();
+}
+
+function setTool(name) {
+  deselect();
+  tool = name;
+  document.querySelectorAll('.tool-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === name)));
+  document.querySelectorAll('.catalog-pane').forEach((p) => { p.hidden = p.dataset.tool !== name; });
+  renderInspector();
+  showHint();
+}
+
+function select(kind, id) {
+  if (kind === 'wire' && tool !== 'wire') setTool('wire');
+  endEditing();
+  adding = null;
+  selection = { kind, id };
+  const item = findSelected();
+  if (!item) {
+    selection = null;
+    renderInspector();
+    return;
+  }
+  if (item.room) setActiveRoom(roomOf(item).id);
+  if (kind === 'door') startEdit(id);
+  else if (kind === 'element') startElemEdit(id);
+  else if (kind === 'wallobj') startObjEdit(id);
+  else if (kind === 'light') startLightEdit(id);
+  renderInspector();
+  els.inspector.scrollTop = 0;
+  buildScene();
+}
+
+// Outline of the selected object, drawn into the scene group.
+function highlightSelection() {
+  if (!selection) return;
+  const color = 0xfde047;
+  if (selection.kind === 'wire') {
+    const pts = wireRoutePoints(findSelected()) || [];
+    const material = new THREE.MeshBasicMaterial({ color });
+    for (let i = 1; i < pts.length; i++) {
+      const dir = new THREE.Vector3().subVectors(pts[i], pts[i - 1]);
+      const length = dir.length();
+      if (length < 1e-4) continue;
+      const segment = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, length, 6), material.clone());
+      segment.position.addVectors(pts[i - 1], pts[i]).multiplyScalar(0.5);
+      segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      roomGroup.add(segment);
+    }
+    return;
+  }
+  const bounds = new THREE.Box3();
+  roomGroup.updateMatrixWorld(true);
+  roomGroup.traverse((o) => {
+    if (o.userData.id === selection.id) bounds.expandByObject(o);
+  });
+  if (!bounds.isEmpty()) roomGroup.add(new THREE.Box3Helper(bounds.expandByScalar(0.04), color));
+}
+
+function wireLength(wire) {
+  const pts = wireRoutePoints(wire) || [];
+  return pts.reduce((sum, p, i) => (i ? sum + p.distanceTo(pts[i - 1]) : 0), 0);
+}
+
+function syncWirePane() {
+  const wire = findSelected();
+  if (!wire) return;
+  els.selWireRoute.textContent = `${nodeLabel(findNode(wire.from))} → ${nodeLabel(findNode(wire.to))}`;
+  els.selWireCable.value = wire.cable || 'power';
+  if (document.activeElement !== els.selWireCores) els.selWireCores.value = wire.cores || 1;
+  if (document.activeElement !== els.selWireDiam) els.selWireDiam.value = round2(wire.diam || 1);
+  els.selWireCeiling.checked = !!wire.ceiling;
+  els.selWireLength.textContent = `${wireLength(wire).toFixed(2)} м`;
+}
+
+function updateSelectedWire(change) {
+  const wire = findSelected();
+  if (!wire) return;
+  recordEdit();
+  Object.assign(wire, change);
+  buildScene();
+  renderWireList();
+  syncWirePane();
+}
+
+els.selWireCable.addEventListener('change', () => updateSelectedWire({ cable: els.selWireCable.value }));
+els.selWireCeiling.addEventListener('change', () => updateSelectedWire({ ceiling: els.selWireCeiling.checked }));
+els.selWireCores.addEventListener('input', () => {
+  const cores = Math.round(parseFloat(els.selWireCores.value));
+  if (cores >= 1) updateSelectedWire({ cores });
+});
+els.selWireDiam.addEventListener('input', () => {
+  const diam = parseFloat(els.selWireDiam.value);
+  if (diam >= 0.1) updateSelectedWire({ diam });
+});
+
+// Cable presets for new wires.
+const cablePresets = { power: [3, 6], utp: [8, 6], fiber: [2, 3] };
+function chooseCable(cable) {
+  els.wireCable.value = cable;
+  document.querySelectorAll('[data-cable]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cable === cable)));
+}
+document.querySelectorAll('[data-cable]').forEach((b) => b.addEventListener('click', () => {
+  chooseCable(b.dataset.cable);
+  [els.wireCores.value, els.wireDiam.value] = cablePresets[b.dataset.cable];
+}));
+chooseCable('power');
+
+document.querySelectorAll('.tool-btn').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+els.undoBtn.addEventListener('click', () => undo());
+els.frameBtn.addEventListener('click', () => frameCamera());
+
+// "Готово" and "Відхилити" close the selected object's form.
+[els.addDoorBtn, els.cancelEditBtn, els.addElemBtn, els.cancelElemBtn,
+  els.addObjBtn, els.cancelObjBtn, els.addLightBtn, els.cancelLightBtn].forEach((button) => {
+  button.addEventListener('click', () => {
+    const stillEditing = editingId || editingElemId || editingObjId || editingLightId;
+    if (selection && !stillEditing) deselect();
+  });
+});
+
+els.deleteBtn.addEventListener('click', () => {
+  if (!selection) return;
+  const { kind, id } = selection;
+  const remove = { door: removeDoor, element: removeElement, wallobj: removeObj, light: removeLight, wire: removeWire };
+  deselect();
+  remove[kind](id);
+});
+
+function refreshObjects() {
+  buildScene();
+  renderDoorList();
+  renderElemList();
+  renderLightList();
+  renderObjList();
+  renderWireOptions();
+  renderWireList();
+  renderResults();
+}
+
+const newId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const idPrefix = { door: 'd', element: 'e', wallobj: 'o', light: 'lt' };
+
+// Offset for a copy: beside the original, on whichever side still fits on the wall.
+function shiftedOffset(offset, step, min, max) {
+  if (offset + step <= max) return round2(offset + step);
+  return round2(clampv(offset - step, min, max));
+}
+
+els.duplicateBtn.addEventListener('click', () => {
+  const item = findSelected();
+  if (!item) return;
+  const { kind } = selection;
+  if (kind === 'wire') {
+    select('wire', addParallelWire(item).id);
+    return;
+  }
+  endEditing();
+  pushHistory();
+  const copy = { ...item, id: newId(idPrefix[kind]) };
+  setRoomCtx(roomOf(item));
+  if (kind === 'light' && item.mount === 'ceiling') {
+    copy.x = shiftedOffset(item.x, 0.6, 0, cur().width);
+  } else {
+    const length = wallLength(item.wall);
+    if (kind === 'door') copy.offset = shiftedOffset(item.offset, item.width + 0.2, 0, length - item.width);
+    else {
+      const width = kind === 'element' ? elemSize(item)[0] : (item.width || 0.16);
+      copy.offset = shiftedOffset(item.offset, width + 0.15, 0, length);
+    }
+  }
+  selectionLists[kind]().push(copy);
+  refreshObjects();
+  select(kind, copy.id);
+});
+
+// ---------- Editor: placing objects from the catalog ----------
+let placing = null; // { button, x, y, ghost }
+
+// Opens the form for exact values (a plain click on a catalog tile).
+function openAddForm(kind, type) {
+  deselect();
+  adding = kind;
+  if (kind === 'door') {
+    els.doorType.value = type;
+    updateDoorFormVisibility();
+  } else if (kind === 'element') {
+    els.elemType.value = type;
+    els.elemElevation.value = defaultElevation(type, activeRoom());
+    syncElemSizeRow(null);
+  } else if (kind === 'light') {
+    els.lightMount.value = type;
+    updateLightFormVisibility();
+  } else {
+    els.objType.value = type;
+    updateObjFormVisibility();
+  }
+  renderInspector();
+}
+
+function defaultElevation(type, room) {
+  const byType = { socket: 0.3, socket2: 0.3, socket3: 0.3, wireout: 0.3, panel: 1.5, junction: round2(room.height - 0.3) };
+  return byType[type] ?? 0.9;
+}
+
+// Creates an object where the cursor points (a tile dragged onto the model).
+function placeAt(kind, type, cx, cy) {
+  if (document.elementFromPoint(cx, cy) !== renderer.domElement) return;
+  const surface = kind === 'light' && type === 'ceiling' ? 'ceiling' : 'wall';
+  const hit = pickSurface(cx, cy, surface);
+  if (!hit) {
+    showHint(surface === 'ceiling' ? 'Перетягніть світильник на стелю кімнати.' : 'Перетягніть на стіну кімнати.');
+    return;
+  }
+  const { room, wall, point } = hit;
+  const id = newId(idPrefix[kind]);
+  let item;
+  if (surface === 'ceiling') {
+    item = {
+      id, room: room.id, mount: 'ceiling',
+      x: round2(clampv(point.x - room.x + room.width / 2, 0, room.width)),
+      z: round2(clampv(point.z - room.z + room.length / 2, 0, room.length)),
+    };
+  } else {
+    const along = wallOffsetFromPoint(wall, point, room);
+    const length = wallLength(wall);
+    const height = point.y - room.floor;
+    const centred = (width) => round2(clampv(along, width / 2, length - width / 2));
+    const level = (size) => round2(clampv(Math.round(height * 20) / 20, size / 2, room.height - size / 2));
+    const base = { id, room: room.id, wall, side: 'left' };
+    if (kind === 'door') {
+      const width = round2(Math.min(0.9, length));
+      item = {
+        ...base, type, width, height: round2(Math.min(2.1, room.height)),
+        offset: round2(clampv(along - width / 2, 0, length - width)),
+        casing: type === 'door' ? 0.07 : 0, radius: 0, hinge: 'left', openDir: 'in', openAngle: 90,
+        reveal: 0, threshold: 0, inset: 0, color: 0xff8c00, casingColor: 0xff8c00, image: null,
+      };
+    } else if (kind === 'element') {
+      const [width, tall] = elementTypes[type].size;
+      item = { ...base, type, offset: centred(width), elevation: level(tall) };
+    } else if (kind === 'light') {
+      item = { ...base, mount: 'wall', offset: centred(0.16), elevation: level(0.16) };
+    } else {
+      item = {
+        ...base, type, width: 0.6, height: 0.8, offset: centred(0.6), elevation: level(0.8),
+        color: 0x8b5a2b, image: null,
+      };
+    }
+  }
+  deselect();
+  pushHistory();
+  selectionLists[kind]().push(item);
+  refreshObjects();
+  select(kind, id);
+}
+
+document.querySelectorAll('[data-place]').forEach((button) => {
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    placing = { button, x: e.clientX, y: e.clientY, ghost: null };
+    e.preventDefault();
+  });
+  button.addEventListener('click', (e) => {
+    // Pointer clicks are handled on pointerup; this covers the keyboard.
+    if (e.detail === 0) openAddForm(button.dataset.place, button.dataset.type);
+  });
+});
+
+function movePlacing(cx, cy) {
+  if (!placing.ghost) {
+    if (Math.hypot(cx - placing.x, cy - placing.y) < 6) return;
+    placing.ghost = document.createElement('div');
+    placing.ghost.className = 'drag-ghost';
+    placing.ghost.textContent = placing.button.textContent.trim();
+    document.body.appendChild(placing.ghost);
+  }
+  placing.ghost.style.left = `${cx + 12}px`;
+  placing.ghost.style.top = `${cy + 12}px`;
+}
+
+function endPlacing(cx, cy, cancelled = false) {
+  const { button, ghost } = placing;
+  placing = null;
+  ghost?.remove();
+  if (cancelled) return;
+  const { place: kind, type } = button.dataset;
+  if (ghost) placeAt(kind, type, cx, cy);
+  else openAddForm(kind, type);
+}
+
+window.addEventListener('pointercancel', () => { if (placing) endPlacing(0, 0, true); });
+
 // ---------- Interaction: drag to move / drag to wire ----------
-let interactionMode = 'orbit'; // 'orbit' | 'move' | 'wire'
+let pending = null; // pointer is down but has not moved yet: { pick, x, y }
 let lastPointClick = null; // { id, index, t } — for manual dbl-click on control points
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -3245,23 +3819,6 @@ let drag = null;       // active move-drag { kind, id, wall, plane }
 let wireDrag = null;   // active wire-drag { from }
 let tempWireLine = null;
 let rebuildQueued = false;
-
-const modeHints = {
-  orbit: 'Обертання, масштаб і панорама мишею.',
-  move: 'Тягніть обʼєкт, щоб перемістити. Порожнє місце — обертання камери.',
-  wire: 'Тягніть від розетки/вимикача/щитка до іншого — зʼявиться провід.',
-};
-
-function setMode(m) {
-  interactionMode = m;
-  document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
-  const hint = document.getElementById('modeHint');
-  if (hint) hint.textContent = modeHints[m] || '';
-  renderer.domElement.style.cursor = m === 'orbit' ? '' : 'crosshair';
-}
-document.querySelectorAll('.mode-btn').forEach((b) => {
-  b.addEventListener('click', () => setMode(b.dataset.mode));
-});
 
 function setNdc(cx, cy) {
   const r = renderer.domElement.getBoundingClientRect();
@@ -3297,8 +3854,8 @@ function pickObject(cx, cy) {
 const draggableKind = (k) => k === 'element' || k === 'light' || k === 'door' || k === 'wallobj';
 
 // Nearest room surface (wall or ceiling) under the cursor, via plane math so
-// objects can be dragged from one wall to another.
-function pickSurface(cx, cy) {
+// objects can be dragged from one wall to another. `only` limits the surface type.
+function pickSurface(cx, cy, only) {
   setNdc(cx, cy);
   raycaster.setFromCamera(ndc, camera);
   const ray = raycaster.ray;
@@ -3327,7 +3884,7 @@ function pickSurface(cx, cy) {
   });
   setRoomCtx(null);
   cands.sort((a, b) => a.dist - b.dist);
-  return cands[0] || null;
+  return cands.find((c) => !only || c.surface === only) || null;
 }
 
 // Distance from the wall's left corner to a world point, along the wall of the
@@ -3375,7 +3932,8 @@ function updateMove(cx, cy) {
     return;
   }
 
-  const s = pickSurface(cx, cy);
+  // Only lights may sit on the ceiling; everything else follows the wall under the cursor.
+  const s = pickSurface(cx, cy, drag.kind === 'light' ? undefined : 'wall');
   if (!s) return;
 
   const room = s.room || activeRoom();
@@ -3416,16 +3974,13 @@ function updateMove(cx, cy) {
 }
 
 function endMove() {
+  const { kind, id } = drag;
   controls.enabled = true;
-  buildScene();
-  renderResults();
-  renderElemList();
-  renderObjList();
-  renderDoorList();
-  renderLightList();
-  renderWireOptions();
-  renderWireList();
   drag = null;
+  refreshObjects();
+  // A moved object stays selected, with the form showing its new position.
+  if (draggableKind(kind)) select(kind, id);
+  else if (selection?.kind === 'wire') syncWirePane();
 }
 
 // Index in wire.points where a new waypoint near world point `p` belongs.
@@ -3574,10 +4129,14 @@ function endWire(cx, cy) {
 
 // Capture phase so we can disable OrbitControls before it starts panning.
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (interactionMode === 'orbit' || e.button !== 0) return;
+  if (e.button !== 0) return;
+  document.activeElement?.blur(); // keeps Ctrl+Z working after editing a field
   const pick = pickObject(e.clientX, e.clientY);
-  if (!pick) return;
-  // Control-point handles are draggable in both move and wire modes.
+  if (!pick) {
+    pending = { pick: null, x: e.clientX, y: e.clientY };
+    return;
+  }
+  // Control-point handles are draggable with every tool.
   if (pick.kind === 'wirepoint') {
     // Manual double-click detection: pointerdown's preventDefault (needed to
     // stop OrbitControls) suppresses the native dblclick event, so detect it
@@ -3602,16 +4161,27 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     return;
   }
-  if (interactionMode === 'move') {
-    if (draggableKind(pick.kind)) { pushHistory(); beginMove(pick); e.preventDefault(); }
-  } else if (interactionMode === 'wire') {
-    if (pick.kind === 'element' || pick.kind === 'light') { pushHistory(); beginWire(pick); e.preventDefault(); }
-    else if (pick.kind === 'wireline') {
-      pushHistory();
-      if (insertWirePoint(pick.id, e.clientX, e.clientY)) e.preventDefault();
-    }
+  // Wait for movement: a click selects, a drag moves or wires.
+  pending = { pick, x: e.clientX, y: e.clientY };
+  if (draggableKind(pick.kind) || (pick.kind === 'wireline' && tool === 'wire')) {
+    controls.enabled = false;
+    e.preventDefault();
   }
 }, true);
+
+function startGesture({ pick, x, y }) {
+  if (tool === 'wire' && isNodePick(pick)) {
+    pushHistory();
+    beginWire(pick);
+  } else if (tool === 'wire' && pick.kind === 'wireline') {
+    pushHistory();
+    insertWirePoint(pick.id, x, y);
+  } else if (draggableKind(pick.kind)) {
+    deselect();
+    pushHistory();
+    beginMove(pick);
+  }
+}
 
 // ---------- Control-point palette (drag the chip onto a wire) ----------
 let placingPoint = false;
@@ -3652,12 +4222,14 @@ function undo() {
   if (!history.length) return;
   const snap = history.pop();
   restoring = true;
+  deselect(); // ids of doors, objects and wires are regenerated
   try { applyImported(JSON.parse(snap), { jump: false }); } catch (err) { /* ignore */ }
   restoring = false;
 }
 
 // ---------- Hotkeys: Ctrl/⌘+Z undo, Ctrl/⌘+S save ----------
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (selection || adding)) deselect();
   const meta = e.metaKey || e.ctrlKey;
   if (!meta) return;
   const tag = (e.target && e.target.tagName || '').toLowerCase();
@@ -3671,12 +4243,25 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (placing) {
+    movePlacing(e.clientX, e.clientY);
+    return;
+  }
+  if (pending && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) >= 5) {
+    const gesture = pending;
+    pending = null;
+    if (gesture.pick) startGesture(gesture);
+  }
   if (drag) updateMove(e.clientX, e.clientY);
   else if (wireDrag) updateWire(e.clientX, e.clientY);
   else updateDrywallHover(e.clientX, e.clientY);
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (placing) {
+    endPlacing(e.clientX, e.clientY);
+    return;
+  }
   if (placingPoint) {
     placingPoint = false;
     els.cpChip.classList.remove('dragging');
@@ -3685,8 +4270,17 @@ window.addEventListener('pointerup', (e) => {
   }
   if (drag) endMove();
   else if (wireDrag) endWire(e.clientX, e.clientY);
+  else if (pending) {
+    const { pick } = pending;
+    controls.enabled = true;
+    if (!pick) {
+      if (selection) deselect();
+    } else {
+      const kind = pick.kind === 'wireline' ? 'wire' : pick.kind;
+      if (selectionLists[kind]) select(kind, pick.id);
+    }
+  }
+  pending = null;
 });
-
-setMode('orbit');
 
 init();
