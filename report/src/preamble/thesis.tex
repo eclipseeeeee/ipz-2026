@@ -1,0 +1,110 @@
+% Налаштування, специфічні для магістерської роботи:
+% титульна сторінка, лічильники для реферату, посилання на джерела, додатки, лістинги.
+
+\usepackage{lastpage}
+\usepackage{totcount}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{fvextra}
+
+% ---------- Лічильники для реферату (заповнюються автоматично за два прогони) ----------
+\newtotcounter{allfig}
+\newtotcounter{alltab}
+\newtotcounter{allbib}
+\newtotcounter{allapp}
+
+% ---------- Плаваючі рисунки ----------
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
+\setlength{\textfloatsep}{1em}
+\setlength{\intextsep}{1em}
+
+% Дозволяє переносити довгі адреси в списку джерел
+\def\UrlBreaks{\do\/\do\-\do\_\do\.\do\?\do\=\do\&}
+
+% ---------- Таблиці ----------
+% Кожна таблиця обрамляється парою \tablestart ... \tableend (лічильник для реферату,
+% менший кегль та інтервал).
+\newcommand{\tablestart}{\stepcounter{alltab}\begin{spacing}{1.1}\small\noindent}
+\newcommand{\tableend}{\end{spacing}}
+% Стовпці: вирівнювання ліворуч без переносів
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---------- Списки ----------
+\newlist{points}{itemize}{1}
+\setlist[points]{label=\textbullet, noitemsep, topsep=0.3em, leftmargin=*}
+\newlist{steps}{enumerate}{1}
+\setlist[steps]{label=\arabic*., noitemsep, topsep=0.3em, leftmargin=*}
+
+% ---------- Джерела: посилання за ключем ----------
+% У списку: \bibitemieee{...} \bibkey{ключ}; у тексті: \ct{ключ} або \cts{ключ1, ключ2}.
+\newcommand{\bibkey}[1]{\stepcounter{allbib}\label{bib:#1}}
+\newcommand{\ct}[1]{[\ref{bib:#1}]}
+\newcommand{\ctt}[2]{[\ref{bib:#1}, \ref{bib:#2}]}
+\newcommand{\cttt}[3]{[\ref{bib:#1}, \ref{bib:#2}, \ref{bib:#3}]}
+
+% ---------- Лістинги коду ----------
+\DefineVerbatimEnvironment{code}{Verbatim}{%
+    fontsize=\scriptsize, numbers=left, numbersep=6pt, xleftmargin=2.2em,
+    breaklines=true, breakanywhere=true, tabsize=2, baselinestretch=0.95}
+% Короткий фрагмент без нумерації (дерево каталогів, команди)
+\DefineVerbatimEnvironment{plain}{Verbatim}{%
+    fontsize=\footnotesize, xleftmargin=1.25cm, breaklines=true, baselinestretch=1}
+\newcommand{\codefile}[1]{\par\medskip\noindent\textit{Файл \texttt{#1}}\par\nopagebreak}
+
+% ---------- Додатки ----------
+\newcounter{appx}
+\renewcommand{\theappx}{\ifcase\value{appx}\or А\or Б\or В\or Г\or Д\or Е\fi}
+\newcommand{\appendixpage}[2]{%
+    \clearpage\refstepcounter{appx}\stepcounter{allapp}\label{#1}%
+    \phantomsection
+    \addcontentsline{toc}{section}{Додаток \theappx. #2}%
+    \begin{flushright}\textbf{Додаток \theappx}\end{flushright}%
+    \begin{center}\textbf{#2}\end{center}%
+}
+
+% ---------- Титульна сторінка ----------
+\newcommand{\signline}[2]{\underline{\makebox[#1]{#2}}}
+\newcommand{\fieldnote}[2]{\makebox[#1]{\scriptsize (#2)}}
+\newcommand{\makethesistitle}{%
+    \begin{titlepage}
+    \thispagestyle{empty}
+    \begin{spacing}{1.15}
+    \begin{center}
+    \textbf{МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ}\\[0.4em]
+    \textbf{НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ ВОДНОГО ГОСПОДАРСТВА\\ ТА ПРИРОДОКОРИСТУВАННЯ}\\[0.4em]
+    Навчально-науковий інститут кібернетики,\\ інформаційних технологій та інженерії\\[0.4em]
+    Кафедра інженерії програмного забезпечення та штучного інтелекту
+    \end{center}
+    \vspace{1.5em}
+    \noindent\hfill
+    \begin{minipage}{8.6cm}
+        \raggedright
+        «До захисту допущена»\\
+        Завідувач кафедри інженерії програмного забезпечення та штучного інтелекту\\[0.8em]
+        \signline{3.2cm}{}\ \ \signline{4.9cm}{}\\
+        \fieldnote{3.2cm}{підпис}\ \ \fieldnote{4.9cm}{прізвище та ініціали}\\[0.4em]
+        «\signline{1cm}{}» \signline{3.5cm}{} 2026 р.
+    \end{minipage}
+    \vfill
+    \begin{center}
+    {\fontsize{18pt}{22pt}\selectfont\textbf{МАГІСТЕРСЬКА РОБОТА}}\\[0.8em]
+    на тему:\\[0.5em]
+    \textbf{«Вебзастосунок для автоматизованого розрахунку та моделювання внутрішньобудинкової електромережі»}\\[0.8em]
+    спеціальність 121 «Інженерія програмного забезпечення»
+    \end{center}
+    \vfill
+    \noindent
+    Виконав: \signline{10.2cm}{Сергійчук Сергій Миколайович}\ \ \signline{3.4cm}{}\\
+    \phantom{Виконав: }\fieldnote{10.2cm}{прізвище, ім'я, по батькові}\ \ \fieldnote{3.4cm}{підпис}\\[0.6em]
+    група ІПЗ-61м\\[1.2em]
+    Керівник: \signline{10cm}{Демчук О. С.}\ \ \signline{3.4cm}{}\\
+    \phantom{Керівник: }\fieldnote{10cm}{науковий ступінь, вчене звання, посада, прізвище та ініціали}\ \ \fieldnote{3.4cm}{підпис}
+    \vfill
+    \begin{center}Рівне – 2026\end{center}
+    \end{spacing}
+    \end{titlepage}%
+}

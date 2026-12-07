@@ -1,0 +1,35 @@
+% План кімнати зверху: назви стін, кути відліку та напрямки зсуву.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    wall/.style={line width=2.2pt},
+    off/.style={semithick, -{Latex[length=2.4mm]}},
+    ax/.style={semithick, -{Latex[length=2.4mm]}},
+    zero/.style={draw, thick, circle, fill=white, inner sep=1.2pt, font=\scriptsize\bfseries},
+    lb/.style={font=\footnotesize, align=center}
+}
+\begin{tikzpicture}[x=1cm, y=1cm]
+% вісь x спрямована ліворуч, вісь z — угору (вигляд зверху)
+\draw[wall] (-4,-2.5) rectangle (4,2.5);
+\node[lb, above] at (0,2.6) {north (північна): $z=c_z+l/2$};
+\node[lb, below] at (0,-2.6) {south (південна): $z=c_z-l/2$};
+\node[lb, rotate=90, above] at (-4.1,0) {west (західна): $x=c_x+w/2$};
+\node[lb, rotate=-90, above] at (4.1,0) {east (східна): $x=c_x-w/2$};
+% напрямки відліку
+\draw[off] (3.55,2.15) -- node[lb, below]{$a$} (1.2,2.15);
+\node[zero] at (4,2.5) {0};
+\draw[off] (-3.65,2.05) -- node[lb, right]{$a$} (-3.65,0.3);
+\node[zero] at (-4,2.5) {0};
+\draw[off] (-3.55,-2.15) -- node[lb, above]{$a$} (-1.2,-2.15);
+\node[zero] at (-4,-2.5) {0};
+\draw[off] (3.65,-2.05) -- node[lb, left]{$a$} (3.65,-0.3);
+\node[zero] at (4,-2.5) {0};
+% центр і розміри
+\fill (0,0) circle (0.07);
+\node[lb, below] at (0,-0.1) {$(c_x,c_z)$};
+\draw[{Latex[length=2mm]}-{Latex[length=2mm]}] (-4,0.85) -- node[lb, above]{ширина $w$} (4,0.85);
+\draw[{Latex[length=2mm]}-{Latex[length=2mm]}] (-1.0,-2.5) -- node[lb, left, pos=0.3]{довжина $l$} (-1.0,2.5);
+% осі
+\draw[ax] (7.4,-1.6) -- (5.8,-1.6) node[lb, below] {$x$};
+\draw[ax] (7.4,-1.6) -- (7.4,0.0) node[lb, right] {$z$};
+\node[lb] at (7.0,-2.3) {вісь $y$~--- угору};
+\end{tikzpicture}

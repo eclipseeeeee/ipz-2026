@@ -1,0 +1,46 @@
+% Діаграма компонентів клієнта та сервера (C4, рівень 3).
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    comp/.style={draw, thick, rounded corners=2pt, align=center, font=\footnotesize, text width=3.3cm, minimum height=1.15cm, fill=black!4},
+    lib/.style={draw, thick, dashed, rounded corners=2pt, align=center, font=\footnotesize, text width=3.3cm, minimum height=1.0cm},
+    grp/.style={draw, thick, rounded corners=4pt, inner sep=9pt},
+    ar/.style={semithick, -{Latex[length=2.2mm]}}
+}
+\begin{tikzpicture}
+% клієнт
+\node[comp] (app) at (0,0) {\textbf{app.js}\\{\scriptsize стан, 3D-сцена, редактор, розрахунки}};
+\node[comp] (home) at (0,-2.4) {\textbf{home.js}\\{\scriptsize вхід, проєкти, автозбереження}};
+\node[comp] (apic) at (0,-4.8) {\textbf{api.js}\\{\scriptsize запити до сервера}};
+\node[comp] (dw) at (4.2,0) {\textbf{drywall.js}\\{\scriptsize алгоритм розкрою}};
+\node[comp] (thumb) at (4.2,-2.4) {\textbf{thumbnail.js}\\{\scriptsize SVG-мініатюра плану}};
+\node[lib] (three) at (0,2.2) {Three.js,\\OrbitControls};
+\node[comp] (utils) at (4.2,2.2) {\textbf{utils.js}\\{\scriptsize допоміжні функції}};
+% сервер
+\node[comp] (srv) at (10.2,0) {\textbf{app.js}\\{\scriptsize заголовки, перевірка джерела, помилки}};
+\node[comp] (auth) at (10.2,-2.4) {\textbf{auth.js}\\{\scriptsize реєстрація, вхід, сеанси}};
+\node[comp] (proj) at (10.2,-4.8) {\textbf{projects.js}\\{\scriptsize операції з проєктами}};
+\node[comp] (idx) at (10.2,2.2) {\textbf{index.js}\\{\scriptsize запуск сервера}};
+\node[comp] (dbm) at (14.4,-2.4) {\textbf{db.js}\\{\scriptsize схема та підключення SQLite}};
+
+\begin{scope}[on background layer]
+\node[grp, fit=(three)(utils)(apic)] (c) {};
+\node[grp, fit=(idx)(proj)(dbm)] (s) {};
+\end{scope}
+\node[font=\small\bfseries, above] at (c.north) {Клієнт (браузер)};
+\node[font=\small\bfseries, above] at (s.north) {Сервер (Node.js)};
+
+\draw[ar] (app) -- (three);
+\draw[ar] (app) -- (dw);
+\draw[ar] (app) -- (utils);
+\draw[ar] (dw) -- (utils);
+\draw[ar] (app) -- (home);
+\draw[ar] (home) -- (apic);
+\draw[ar] (home) -- (thumb);
+\draw[ar] (idx) -- (srv);
+\draw[ar] (srv) -- (auth);
+\draw[ar] ([yshift=-0.25cm]srv.west) -- ++(-0.45,0) |- (proj.west);
+\draw[ar] (idx.east) -| (dbm.north);
+\draw[ar, dashed] (auth) -- (dbm);
+\draw[ar, dashed] (proj.east) -| (dbm.south);
+\draw[ar, dashed] (apic.east) -- node[font=\scriptsize, pos=0.6, below] {HTTP /api} (7.2,-4.8) |- ([yshift=0.2cm]srv.west);
+\end{tikzpicture}

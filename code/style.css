@@ -1030,6 +1030,22 @@ button.tiny:hover { background: var(--panel-3); color: var(--text); }
   pointer-events: none;
 }
 
+/* The wire tool shows its next step as a clearly visible prompt. */
+#sceneHint.prompt {
+  left: auto;
+  max-width: min(460px, calc(100% - 28px));
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--text-strong);
+  background: var(--bg-deep);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+#sceneHint.flash { animation: hint-flash 0.9s ease; }
+@keyframes hint-flash {
+  30% { background: var(--accent); color: var(--accent-ink); }
+}
+
 @media (max-width: 1180px) {
   #sceneHint { left: 14px; bottom: 64px; }
 }

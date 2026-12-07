@@ -60,6 +60,7 @@ let hasProject = false;
 let tool = 'room';
 let selection = null;
 let adding = null;
+let wireSource = null; // first element clicked with the wire tool
 let editRecorded = false; // an undo snapshot was taken for the current edit
 let editingLightId = null;
 let snapLight = null;
@@ -306,6 +307,7 @@ function buildScene() {
   }
   highlightSelection();
   refreshWallGuide();
+  addWireTargets();
 
   // Drywall sheet layout overlay
   buildDrywallOverlay();
@@ -3472,7 +3474,7 @@ function init() {
 // ---------- Editor: tools, selection and the inspector ----------
 const toolHints = {
   default: 'Тягніть обʼєкт, щоб перемістити; порожнє місце обертає сцену. Клацання відкриває параметри.',
-  wire: 'Тягніть від елемента до елемента, щоб прокласти провід. Клацання відкриває параметри.',
+  wire: 'Клацніть перший елемент, потім другий (можна й перетягнути). Клацання по проводу відкриває його параметри.',
 };
 const listPanes = {
   room: 'room', view: 'room', door: 'list-door', electric: 'list-electric',
@@ -3493,8 +3495,92 @@ function findSelected() {
 
 function showHint(text) {
   clearTimeout(hintTimer);
-  els.sceneHint.textContent = text || toolHints[tool] || toolHints.default;
+  const source = wireSource && findNode(wireSource);
+  const standing = source
+    ? `Від: ${nodeLabel(source)}. Тепер клацніть другий елемент (Esc скасовує).`
+    : toolHints[tool] || toolHints.default;
+  els.sceneHint.textContent = text || standing;
+  els.sceneHint.classList.toggle('prompt', tool === 'wire');
   if (text) hintTimer = setTimeout(() => showHint(), 3500);
+}
+
+// ---------- Editor: connecting two elements ----------
+const SNAP_PX = 18;
+
+// The element or light drawn closest to the cursor, if it is within reach.
+function nodeNear(cx, cy) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  let best = null;
+  let bestDistance = SNAP_PX;
+  [...state.elements, ...state.lights].forEach((node) => {
+    const p = nodeWorld(node);
+    const v = new THREE.Vector3(p.x, p.y, p.z).project(camera);
+    if (v.z > 1) return; // behind the camera
+    const x = rect.left + ((v.x + 1) / 2) * rect.width;
+    const y = rect.top + ((1 - v.y) / 2) * rect.height;
+    const distance = Math.hypot(cx - x, cy - y);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = { kind: node.mount !== undefined ? 'light' : 'element', id: node.id };
+    }
+  });
+  return best;
+}
+
+// What a click means: with the wire tool small devices don't have to be hit exactly.
+function pickTarget(cx, cy) {
+  const hit = pickObject(cx, cy);
+  if (tool !== 'wire' || hit?.kind === 'wirepoint') return hit;
+  return nodeNear(cx, cy) || hit;
+}
+
+// With the wire tool every element and light gets a halo.
+function addWireTargets() {
+  if (tool !== 'wire') return;
+  if (wireSource && !findNode(wireSource)) wireSource = null;
+  [...state.elements, ...state.lights].forEach((node) => {
+    const chosen = node.id === wireSource;
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(chosen ? 0.2 : 0.14, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: chosen ? 0xfde047 : 0x61dafb, transparent: true, opacity: chosen ? 0.75 : 0.5,
+        depthTest: false, depthWrite: false,
+      }),
+    );
+    const p = nodeWorld(node);
+    halo.position.set(p.x, p.y, p.z);
+    roomGroup.add(halo);
+  });
+}
+
+function connectNodes(from, to) {
+  const exists = state.wires.some((w) => (w.from === from && w.to === to) || (w.from === to && w.to === from));
+  if (!exists) {
+    pushHistory();
+    state.wires.push({
+      id: 'w-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      from, to, ceiling: els.wireCeiling.checked, lane: 0, ...readWireType(),
+    });
+    buildScene();
+    renderWireList();
+  }
+  showHint(exists ? 'Між цими елементами провід уже є.' : 'Провід додано.');
+}
+
+// A click on an element with the wire tool: the first picks the start, the second connects.
+function clickWireNode(id) {
+  if (selection || adding) deselect();
+  const from = wireSource;
+  wireSource = from ? null : id;
+  buildScene();
+  if (from && from !== id) connectNodes(from, id);
+  else showHint();
+}
+
+function cancelWireSource() {
+  wireSource = null;
+  buildScene();
+  showHint();
 }
 
 function renderInspector() {
@@ -3700,9 +3786,11 @@ function deselect() {
 function setTool(name) {
   deselect();
   tool = name;
+  wireSource = null;
   document.querySelectorAll('.tool-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === name)));
   document.querySelectorAll('.catalog-pane').forEach((p) => { p.hidden = p.dataset.tool !== name; });
   renderInspector();
+  buildScene(); // the wire tool adds halos to the model
   showHint();
 }
 
@@ -3799,6 +3887,12 @@ function chooseCable(cable) {
 document.querySelectorAll('[data-cable]').forEach((b) => b.addEventListener('click', () => {
   chooseCable(b.dataset.cable);
   [els.wireCores.value, els.wireDiam.value] = cablePresets[b.dataset.cable];
+  // Close whatever is open and draw attention to the "click the first element" prompt.
+  deselect();
+  cancelWireSource();
+  els.sceneHint.classList.remove('flash');
+  void els.sceneHint.offsetWidth; // restarts the animation
+  els.sceneHint.classList.add('flash');
 }));
 chooseCable('power');
 
@@ -4222,6 +4316,7 @@ function distToSegment(p, a, b) {
 const isNodePick = (p) => p && (p.kind === 'element' || p.kind === 'light');
 
 function beginWire(pick) {
+  if (wireSource) cancelWireSource();
   wireDrag = { from: pick.id };
   controls.enabled = false;
   const a = nodeWorld(findNode(pick.id));
@@ -4237,7 +4332,7 @@ function updateWire(cx, cy) {
   if (!from) return;
   const a = nodeWorld(from);
   const start = new THREE.Vector3(a.x, a.y, a.z);
-  const pick = pickObject(cx, cy);
+  const pick = pickTarget(cx, cy);
   let end;
   if (isNodePick(pick) && pick.id !== wireDrag.from) {
     const b = nodeWorld(findNode(pick.id));
@@ -4255,20 +4350,10 @@ function updateWire(cx, cy) {
 }
 
 function endWire(cx, cy) {
-  const pick = pickObject(cx, cy);
+  const pick = pickTarget(cx, cy);
   if (isNodePick(pick) && pick.id !== wireDrag.from) {
     // Dropped on another device/light → create a wire between them.
-    const dup = state.wires.some((w) =>
-      (w.from === wireDrag.from && w.to === pick.id) || (w.from === pick.id && w.to === wireDrag.from));
-    if (!dup) {
-      pushHistory();
-      state.wires.push({
-        id: 'w-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-        from: wireDrag.from, to: pick.id, ceiling: els.wireCeiling.checked, lane: 0, ...readWireType(),
-      });
-      buildScene();
-      renderWireList();
-    }
+    connectNodes(wireDrag.from, pick.id);
   } else if (pick && pick.kind === 'wirepoint') {
     // Dropped on an existing control point → connect this device into that
     // cable right at the junction (route the wire through the device there).
@@ -4308,7 +4393,7 @@ function endWire(cx, cy) {
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   document.activeElement?.blur(); // keeps Ctrl+Z working after editing a field
-  const pick = pickObject(e.clientX, e.clientY);
+  const pick = pickTarget(e.clientX, e.clientY);
   if (!pick) {
     pending = { pick: null, x: e.clientX, y: e.clientY };
     return;
@@ -4406,7 +4491,10 @@ function undo() {
 
 // ---------- Hotkeys: Ctrl/⌘+Z undo, Ctrl/⌘+S save ----------
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (selection || adding)) deselect();
+  if (e.key === 'Escape') {
+    if (wireSource) cancelWireSource();
+    else if (selection || adding) deselect();
+  }
   const meta = e.metaKey || e.ctrlKey;
   if (!meta) return;
   const tag = (e.target && e.target.tagName || '').toLowerCase();
@@ -4431,7 +4519,12 @@ window.addEventListener('pointermove', (e) => {
   }
   if (drag) updateMove(e.clientX, e.clientY);
   else if (wireDrag) updateWire(e.clientX, e.clientY);
-  else updateDrywallHover(e.clientX, e.clientY);
+  else {
+    updateDrywallHover(e.clientX, e.clientY);
+    if (tool === 'wire' && e.target === renderer.domElement && nodeNear(e.clientX, e.clientY)) {
+      renderer.domElement.style.cursor = 'pointer';
+    }
+  }
 });
 
 window.addEventListener('pointerup', (e) => {
@@ -4451,7 +4544,10 @@ window.addEventListener('pointerup', (e) => {
     const { pick } = pending;
     controls.enabled = true;
     if (!pick) {
-      if (selection) deselect();
+      if (wireSource) cancelWireSource();
+      else if (selection) deselect();
+    } else if (tool === 'wire' && isNodePick(pick)) {
+      clickWireNode(pick.id);
     } else {
       const kind = pick.kind === 'wireline' ? 'wire' : pick.kind;
       if (selectionLists[kind]) select(kind, pick.id);

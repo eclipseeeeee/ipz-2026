@@ -1,0 +1,30 @@
+% Діаграма послідовності: вхід і відкриття проєкту.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    obj/.style={draw, thick, align=center, font=\footnotesize, minimum width=2.7cm, minimum height=0.8cm, fill=black!6},
+    life/.style={dashed, thin},
+    msg/.style={semithick, -{Latex[length=2.2mm]}},
+    ret/.style={semithick, dashed, -{Straight Barb[length=2mm]}},
+    ml/.style={font=\scriptsize, above, inner sep=1.5pt}
+}
+\begin{tikzpicture}[x=1cm, y=1cm]
+\foreach \x/\n in {0/Користувач, 4.4/Клієнт, 10.0/Сервер, 15.0/База даних} {
+    \node[obj] at (\x,0) {\n};
+    \draw[life] (\x,-0.4) -- (\x,-11.4);
+}
+\draw[msg] (0,-1.1) -- node[ml]{пошта та пароль} (4.4,-1.1);
+\draw[msg] (4.4,-1.9) -- node[ml]{POST /api/auth/login} (10.0,-1.9);
+\draw[msg] (10.0,-2.7) -- node[ml]{пошук користувача} (15.0,-2.7);
+\draw[ret] (15.0,-3.4) -- node[ml]{хеш пароля} (10.0,-3.4);
+\draw[msg] (10.0,-3.7) -- ++(0.7,0) -- node[font=\scriptsize, right, align=left]{scrypt,\\порівняння} ++(0,-0.7) -- ++(-0.7,0);
+\draw[msg] (10.0,-5.1) -- node[ml]{новий сеанс (хеш токена)} (15.0,-5.1);
+\draw[ret] (10.0,-5.9) -- node[ml]{200, cookie session} (4.4,-5.9);
+\draw[msg] (4.4,-6.7) -- node[ml]{GET /api/projects} (10.0,-6.7);
+\draw[msg] (10.0,-7.4) -- node[ml]{проєкти користувача} (15.0,-7.4);
+\draw[ret] (10.0,-8.1) -- node[ml]{назви та зведення} (4.4,-8.1);
+\draw[ret] (4.4,-8.7) -- node[ml]{картки проєктів} (0,-8.7);
+\draw[msg] (0,-9.4) -- node[ml]{вибір проєкту} (4.4,-9.4);
+\draw[msg] (4.4,-10.1) -- node[ml]{GET /api/projects/\{id\}} (10.0,-10.1);
+\draw[ret] (10.0,-10.8) -- node[ml]{дані проєкту (JSON)} (4.4,-10.8);
+\draw[ret] (4.4,-11.3) -- node[ml]{3D-модель} (0,-11.3);
+\end{tikzpicture}

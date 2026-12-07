@@ -1,0 +1,72 @@
+[
+  {
+    "name": "demo-project",
+    "rooms": 2,
+    "doors": 3,
+    "elements": 11,
+    "lights": 3,
+    "wireCount": 6,
+    "areas": "86.13 м²",
+    "board": "33 листи",
+    "cut": "31 плита",
+    "rails": "33 планки",
+    "plinth": "29 планок",
+    "wires": "43.86 м"
+  },
+  {
+    "name": "Однокімнатна квартира",
+    "rooms": 4,
+    "doors": 7,
+    "elements": 17,
+    "lights": 6,
+    "wireCount": 22,
+    "areas": "110.42 м²",
+    "board": "42 листи",
+    "cut": "40 плит",
+    "rails": "38 планок",
+    "plinth": "37 планок",
+    "wires": "129.57 м"
+  },
+  {
+    "name": "Двокімнатна квартира",
+    "rooms": 5,
+    "doors": 9,
+    "elements": 25,
+    "lights": 9,
+    "wireCount": 33,
+    "areas": "177.66 м²",
+    "board": "67 листів",
+    "cut": "63 плити",
+    "rails": "63 планки",
+    "plinth": "58 планок",
+    "wires": "213.60 м"
+  },
+  {
+    "name": "Офіс",
+    "rooms": 3,
+    "doors": 5,
+    "elements": 31,
+    "lights": 7,
+    "wireCount": 36,
+    "areas": "136.95 м²",
+    "board": "51 лист",
+    "cut": "48 плит",
+    "rails": "53 планки",
+    "plinth": "40 планок",
+    "wires": "301.52 м"
+  },
+  {
+    "name": "Гараж і майстерня",
+    "rooms": 3,
+    "doors": 5,
+    "elements": 16,
+    "lights": 6,
+    "wireCount": 21,
+    "areas": "138.66 м²",
+    "board": "52 листи",
+    "cut": "50 плит",
+    "rails": "44 планки",
+    "plinth": "39 планок",
+    "wires": "142.16 м"
+  }
+]

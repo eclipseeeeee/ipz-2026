@@ -1,0 +1,37 @@
+% ER-діаграма бази даних.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    ent/.style={draw, thick, rectangle split, rectangle split parts=2, font=\footnotesize, text width=4.9cm, align=left, inner sep=4pt, fill=black!3},
+    rel/.style={semithick},
+    card/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+}
+\begin{tikzpicture}
+\node[ent] (users) at (0,0) {\textbf{users}
+  \nodepart{second}
+  \underline{id}: INTEGER (PK)\\
+  email: TEXT, UNIQUE\\
+  password\_hash: TEXT\\
+  created\_at: INTEGER};
+\node[ent] (sessions) at (8.4,2.0) {\textbf{sessions}
+  \nodepart{second}
+  \underline{token\_hash}: TEXT (PK)\\
+  user\_id: INTEGER (FK)\\
+  expires\_at: INTEGER};
+\node[ent] (projects) at (8.4,-2.5) {\textbf{projects}
+  \nodepart{second}
+  \underline{id}: TEXT (PK, UUID)\\
+  user\_id: INTEGER (FK)\\
+  name: TEXT\\
+  data: TEXT (JSON проєкту)\\
+  summary: TEXT (JSON зведення)\\
+  created\_at: INTEGER\\
+  updated\_at: INTEGER};
+
+\draw[rel] (users.east) -- ++(1.2,0) |- (sessions.west)
+    node[card, pos=0.9, above] {0..*};
+\draw[rel] (users.east) -- ++(1.2,0) |- (projects.west)
+    node[card, pos=0.9, above] {0..*};
+\node[card, anchor=south west] at ([xshift=3pt,yshift=1pt]users.east) {1};
+\node[font=\scriptsize\itshape, align=left, anchor=north west] at ([yshift=-8pt]users.south west)
+  {обидва зв'язки: ON DELETE CASCADE};
+\end{tikzpicture}

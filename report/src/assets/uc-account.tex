@@ -1,0 +1,49 @@
+% Діаграма прецедентів: обліковий запис і проєкти (UML Use Case).
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    uc/.style={draw, thick, ellipse, align=center, font=\footnotesize, minimum width=5.6cm, minimum height=0.95cm, inner sep=1pt},
+    boundary/.style={draw, thick, rounded corners=2pt},
+    assoc/.style={semithick},
+    gen/.style={semithick, -{Triangle[open, length=3mm, width=3mm]}},
+    dep/.style={semithick, dashed, -{Straight Barb[length=2mm]}},
+    stereo/.style={font=\scriptsize\itshape, inner sep=1pt, fill=white},
+    alabel/.style={font=\footnotesize, align=center},
+    actor/.pic={
+        \draw[semithick] (0,0) circle (0.19);
+        \draw[semithick] (0,-0.19) -- (0,-0.78);
+        \draw[semithick] (-0.32,-0.40) -- (0.32,-0.40);
+        \draw[semithick] (0,-0.78) -- (-0.27,-1.22);
+        \draw[semithick] (0,-0.78) -- (0.27,-1.22);
+    }
+}
+\begin{tikzpicture}[x=1cm, y=1cm]
+\draw[boundary] (3.3,0.6) rectangle (13.4,-13.6);
+\node[font=\small\bfseries] at (8.35,0.1) {Вебзастосунок «Кімната 3D»};
+
+\node[uc] (new)   at (7.0,-1.0)  {Створити новий проєкт};
+\node[uc] (imp)   at (7.0,-2.35) {Імпортувати проєкт із файлу};
+\node[uc] (file)  at (7.0,-3.7)  {Зберегти проєкт у файл};
+\node[uc] (reg)   at (7.0,-5.05) {Зареєструватися};
+\node[uc] (log)   at (7.0,-6.4)  {Увійти};
+\node[uc] (list)  at (7.0,-7.75) {Переглянути «Мої проєкти»};
+\node[uc] (open)  at (7.0,-9.1)  {Відкрити проєкт};
+\node[uc] (ren)   at (7.0,-10.45){Перейменувати / видалити};
+\node[uc] (out)   at (7.0,-11.8) {Вийти з облікового запису};
+\node[uc, minimum width=2.9cm] (auto) at (11.65,-11.3) {Автозбереження\\проєкту};
+\node[uc, minimum width=4.2cm] (reset) at (10.5,-12.95) {Відновити пароль};
+
+\draw[dep] (auto.north) -- (open.east) node[stereo, pos=0.55] {«extend»};
+
+\pic at (1.2,-1.6) {actor};
+\node[alabel] at (1.2,-3.25) {Гість};
+\pic at (1.2,-8.2) {actor};
+\node[alabel] at (1.2,-9.95) {Зареєстрований\\користувач};
+\draw[gen] (1.2,-7.95) -- (1.2,-3.6);
+
+\foreach \n in {new,imp,file,reg,log} \draw[assoc] (1.65,-2.1) -- (\n.west);
+\foreach \n in {list,open,ren,out} \draw[assoc] (1.65,-8.7) -- (\n.west);
+
+\pic at (15.2,-11.95) {actor};
+\node[alabel] at (15.2,-13.6) {Адміністратор\\сервера};
+\draw[assoc] (14.75,-12.6) -- (reset.east);
+\end{tikzpicture}

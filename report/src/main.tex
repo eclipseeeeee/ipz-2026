@@ -1,0 +1,30 @@
+% Магістерська робота. Збірка: latexmk -xelatex main.tex (див. README.md)
+\documentclass[14pt,a4paper]{extarticle}
+
+\input{preamble/packages}
+\input{preamble/headings}
+\input{preamble/layout}
+\input{preamble/thesis}
+\input{preamble/macros}
+\input{preamble/styles}
+
+\begin{document}
+    \makethesistitle
+    \setcounter{page}{2}
+
+    % Зміст
+    \clearpage
+    \begin{spacing}{0.92}
+    \tableofcontents
+    \end{spacing}
+
+    \input{sections/00_abstract}
+    \input{sections/00_abbreviations}
+    \input{sections/01_intro}
+    \input{sections/02_analysis}
+    \input{sections/03_design}
+    \input{sections/04_implementation}
+    \input{sections/05_conclusions}
+    \input{sections/06_references}
+    \input{sections/07_appendices}
+\end{document}

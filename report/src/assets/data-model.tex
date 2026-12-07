@@ -1,0 +1,26 @@
+% Концептуальна модель даних проєкту.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    ent/.style={draw, thick, rectangle split, rectangle split parts=2, font=\scriptsize, text width=3.2cm, align=left, inner sep=3pt, fill=black!3},
+    rel/.style={semithick},
+    card/.style={font=\tiny, fill=white, inner sep=1pt}
+}
+\begin{tikzpicture}
+\node[ent] (proj) at (0,0) {\textbf{Project (JSON v2)}\nodepart{second}app, version\\activeRoom\\room: параметри відображення та розкрою};
+\node[ent] (room) at (7.4,0) {\textbf{Room}\nodepart{second}id, name\\x, z, width, length\\height, floor\\thickness (4 стіни)};
+
+\node[ent] (door) at (0,-4.9) {\textbf{Door}\nodepart{second}type: door | arch\\room, wall, side\\offset, width, height\\reveal, threshold\\casing, radius, inset\\hinge, openDir, openAngle\\color, casingColor, image};
+\node[ent] (elem) at (3.75,-4.9) {\textbf{Element}\nodepart{second}id, type\\room, wall, side\\offset, elevation\\w, h (лише щиток)};
+\node[ent] (lght) at (7.5,-4.9) {\textbf{Light}\nodepart{second}id, mount\\room\\x, z (стеля) або\\wall, side, offset, elevation};
+\node[ent] (obj)  at (11.25,-4.9) {\textbf{WallObject}\nodepart{second}type: picture | mirror\\room, wall, side\\offset, elevation\\width, height\\color, image};
+
+\node[ent] (wire) at (5.6,-9.4) {\textbf{Wire}\nodepart{second}from, to (вузли)\\ceiling, cable\\cores, diam, lane\\points: [\{x,y,z\} | \{node\}]};
+
+\draw[rel] (proj) -- (room) node[card, pos=0.08, above] {1} node[card, pos=0.92, above] {1..*};
+\coordinate (bus) at (7.4,-2.4);
+\draw[rel] (room.south) -- (bus);
+\foreach \n in {door,elem,lght,obj} \draw[rel] (bus) -| (\n.north) node[card, pos=0.9, right] {0..*};
+\node[card, anchor=east] at (7.3,-2.1) {1};
+\draw[rel] (elem.south) -- (wire.north west) node[card, pos=0.15, left] {2 вузли} node[card, pos=0.85, left] {0..*};
+\draw[rel] (lght.south) -- (wire.north east) node[card, pos=0.85, right] {0..*};
+\end{tikzpicture}

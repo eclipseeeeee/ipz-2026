@@ -10,9 +10,11 @@ function sameOriginOnly(req, res, next) {
   res.status(403).json({ error: 'Запит з іншого джерела відхилено' });
 }
 
-export function createApp(db, { staticDir } = {}) {
+export function createApp(db, { staticDir, trustProxy = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  // Behind a reverse proxy (TRUST_PROXY=1) req.ip and req.secure come from its headers.
+  if (trustProxy) app.set('trust proxy', trustProxy);
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
