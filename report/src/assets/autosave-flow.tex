@@ -1,0 +1,32 @@
+% Алгоритм автозбереження.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    blk/.style={draw, thick, rounded corners=2pt, align=center, font=\footnotesize, text width=5.6cm, minimum height=0.95cm, fill=black!3},
+    dec/.style={draw, thick, diamond, aspect=2.8, align=center, font=\scriptsize, inner sep=0pt, text width=3.2cm, fill=black!8},
+    term/.style={draw, thick, rounded corners=8pt, align=center, font=\footnotesize, minimum width=3cm, minimum height=0.8cm, fill=black!10},
+    ar/.style={semithick, -{Latex[length=2.2mm]}},
+    lb/.style={font=\scriptsize, fill=white, inner sep=1pt}
+}
+\begin{tikzpicture}[node distance=0.65cm]
+\node[term] (s) {Таймер (кожні 2 с), вихід на головну, приховування вкладки, Ctrl+S};
+\node[dec, below=of s] (d1) {Проєкт збережений на сервері?};
+\node[blk, below=of d1] (a) {Дочекатися незавершеного запиту; серіалізувати стан у JSON};
+\node[dec, below=of a] (d2) {Відрізняється від останньої збереженої версії?};
+\node[blk, below=of d2] (b) {Статус «Збереження…»; PUT /api/projects/\{id\}};
+\node[dec, below=of b] (d3) {Успішно?};
+\node[blk, below=of d3] (ok) {Запам'ятати збережену версію; статус «Збережено»};
+\node[term, below=of ok] (t) {Кінець};
+\node[blk, right=1.7cm of d3, text width=4.4cm] (err) {Статус «Не збережено»; наступна спроба таймера через 10 с; за 401~--- вікно входу};
+
+\draw[ar] (s)--(d1);
+\draw[ar] (d1)--node[lb,right]{так}(a);
+\draw[ar] (a)--(d2);
+\draw[ar] (d2)--node[lb,right]{так}(b);
+\draw[ar] (b)--(d3);
+\draw[ar] (d3)--node[lb,right]{так}(ok);
+\draw[ar] (ok)--(t);
+\draw[ar] (d3)--node[lb,above]{ні}(err);
+\draw[ar] (err.south) |- (t.east);
+\draw[ar] (d1.west) -- node[lb,above]{ні} ++(-1.9,0) |- (t.west);
+\draw[ar] (d2.west) -- node[lb,above]{ні} ++(-1.25,0) |- ([yshift=2pt]t.west);
+\end{tikzpicture}

@@ -1,0 +1,90 @@
+% Ненумерований структурний елемент (реферат, вступ, висновки тощо), який входить до змісту
+\newcommand{\uniterablesection}[1]{%
+    \clearpage\phantomsection
+    \addcontentsline{toc}{section}{\MakeUppercase{#1}}
+    \section*{#1}
+}
+
+% Оформлення рисунків і таблиць
+\DeclareCaptionLabelFormat{myformat}{#1 #2.}
+
+\captionsetup[table]{
+    labelsep=period,
+    justification=raggedleft,
+    singlelinecheck=false,
+    font=it,
+    labelfont=it,
+    skip=6pt
+}
+
+\captionsetup[figure]{
+    name=Рис.,
+    labelformat=myformat,
+    labelsep=space,
+    justification=centering,
+    singlelinecheck=false,
+    font=normalsize,
+    textfont=normalfont,
+    skip=6pt
+}
+
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+
+\renewcommand{\thefigure}{\arabic{section}.\arabic{figure}}
+\renewcommand{\thetable}{\arabic{section}.\arabic{table}}
+
+% Діаграма TikZ із файлу (рисунок масштабується до заданої ширини)
+% #1 - мітка, #2 - ширина, #3 - файл без розширення, #4 - підпис
+\newcommand{\settikz}[4][]{%
+    \begin{figure}[!htbp]
+    \centering\stepcounter{allfig}%
+    \resizebox{#2}{!}{\input{#3}}
+    \caption{#4}
+    \label{#1}
+    \end{figure}
+}
+
+% Скриншот інтерфейсу. Якщо файл відсутній, замість нього виводиться рамка-заглушка.
+% #1 - мітка, #2 - ширина, #3 - файл (assets/....png), #4 - підпис
+\newcommand{\setscreenshot}[4][]{%
+    \begin{figure}[!htbp]
+    \centering\stepcounter{allfig}%
+    \IfFileExists{#3}{%
+        \includegraphics[width=#2]{#3}%
+    }{%
+        \fbox{\parbox{0.85\textwidth}{\centering\small\vspace{2em}%
+            Місце для скриншоту: \texttt{\detokenize{#3}}\vspace{2em}}}%
+    }
+    \caption{#4}
+    \label{#1}
+    \end{figure}
+}
+
+\newcommand{\customBibliography}[1]{%
+    \phantomsection
+    \label{#1}
+    \begin{spacing}{1.15}
+    \begin{enumerate}[noitemsep, topsep=0pt, leftmargin=*, label=\arabic*., ref=\arabic*]
+    \raggedright
+}
+
+\newcommand{\closeCustomBibliography}{%
+    \end{enumerate}
+    \end{spacing}
+}
+
+% Книга, стаття або стандарт (IEEE Style)
+% #1 - Автори, #2 - Назва, #3 - Видавництво / журнал, #4 - Рік, сторінки, DOI
+\newcommand{\bibitemieee}[4]{%
+    \item #1, ``#2,'' \textit{#3}, #4.
+}
+
+% Електронний ресурс
+\newcommand{\bibitemweb}[2]{%
+    \item #1. [Електронний ресурс]. Режим доступу: \url{#2}.
+}
+
+% посилання на таблицю та рисунок
+\newcommand{\tabref}[1]{табл.~\ref{#1}}
+\newcommand{\figref}[1]{рис.~\ref{#1}}

@@ -1,0 +1,692 @@
+% Фрагменти скопійовано з вихідного коду; номери рядків відповідають файлам проєкту.
+\appendixpage{app:auth}{База даних та автентифікація}
+\codefile{server/src/db.js}
+\begin{code}[firstnumber=1]
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export function openDatabase(file) {
+  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA journal_mode = WAL;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id            INTEGER PRIMARY KEY,
+      email         TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at    INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS projects (
+      id         TEXT PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL,
+      data       TEXT NOT NULL,
+      summary    TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS projects_by_user ON projects(user_id, updated_at);
+  `);
+  return db;
+}
+\end{code}
+
+\codefile{server/src/auth.js} (хешування паролів, сеанси, обмеження спроб)
+\begin{code}[firstnumber=1]
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import express from 'express';
+
+const scryptAsync = promisify(scrypt);
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const COOKIE = 'session';
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_ATTEMPTS = 10;
+
+export async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const key = await scryptAsync(password, salt, 64, SCRYPT);
+  return `${salt.toString('hex')}:${key.toString('hex')}`;
+}
+
+async function verifyPassword(password, stored) {
+  const [salt, key] = stored.split(':').map((part) => Buffer.from(part, 'hex'));
+  const candidate = await scryptAsync(password, salt, key.length, SCRYPT);
+  return timingSafeEqual(candidate, key);
+}
+
+// Only a hash of the session token is stored, so a leaked database can't be replayed.
+const hashToken = (token) => createHash('sha256').update(token).digest('hex');
+
+function readToken(req) {
+  const pair = (req.headers.cookie || '').split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${COOKIE}=`));
+  return pair ? pair.slice(COOKIE.length + 1) : null;
+}
+
+const cookieOptions = (req) => ({
+  httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/',
+});
+
+function createLimiter() {
+  const attempts = new Map();
+  return {
+    blocked(key) {
+      const entry = attempts.get(key);
+      if (entry && entry.resetAt <= Date.now()) attempts.delete(key);
+      return (attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS;
+    },
+    hit(key) {
+      const entry = attempts.get(key) ?? { count: 0, resetAt: Date.now() + WINDOW_MS };
+      entry.count += 1;
+      attempts.set(key, entry);
+    },
+    clear(key) { attempts.delete(key); },
+  };
+}
+
+function readCredentials(body) {
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
+  return { email, password };
+}
+\end{code}
+
+\codefile{server/src/auth.js} (маршрути автентифікації)
+\begin{code}[firstnumber=61]
+export function createAuth(db) {
+  const limiter = createLimiter();
+  // Unknown e-mails are checked against this so both cases take the same time.
+  const dummyHash = hashPassword(randomBytes(16).toString('hex'));
+
+  function currentUser(req) {
+    const token = readToken(req);
+    if (!token) return null;
+    return db.prepare(`
+      SELECT users.id, users.email FROM sessions
+      JOIN users ON users.id = sessions.user_id
+      WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+    `).get(hashToken(token), Date.now()) ?? null;
+  }
+
+  function requireUser(req, res, next) {
+    const user = currentUser(req);
+    if (!user) return res.status(401).json({ error: 'Потрібно увійти' });
+    req.user = user;
+    next();
+  }
+
+  function endSession(req) {
+    const token = readToken(req);
+    if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  }
+
+  function startSession(req, res, userId) {
+    endSession(req);
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+    const token = randomBytes(32).toString('base64url');
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .run(hashToken(token), userId, Date.now() + SESSION_MS);
+    res.cookie(COOKIE, token, { ...cookieOptions(req), maxAge: SESSION_MS });
+  }
+
+  const router = express.Router();
+  router.use(express.json({ limit: '10kb' }));
+
+  router.post('/register', async (req, res) => {
+    const { email, password } = readCredentials(req.body);
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Вкажіть коректну адресу пошти' });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'Пароль має містити від 8 до 128 символів' });
+    }
+    const key = `register|${req.ip}`;
+    if (limiter.blocked(key)) {
+      return res.status(429).json({ error: 'Забагато спроб. Спробуйте за 15 хвилин' });
+    }
+    limiter.hit(key);
+
+    const passwordHash = await hashPassword(password);
+    const result = db.prepare(`
+      INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)
+      ON CONFLICT(email) DO NOTHING
+    `).run(email, passwordHash, Date.now());
+    if (!result.changes) {
+      return res.status(409).json({ error: 'Користувач з такою поштою вже існує' });
+    }
+    startSession(req, res, Number(result.lastInsertRowid));
+    res.status(201).json({ user: { email } });
+  });
+
+  router.post('/login', async (req, res) => {
+    const { email, password } = readCredentials(req.body);
+    const key = `login|${req.ip}|${email}`;
+    if (limiter.blocked(key)) {
+      return res.status(429).json({ error: 'Забагато спроб. Спробуйте за 15 хвилин' });
+    }
+    // Counted before hashing so parallel requests can't slip past the limit.
+    limiter.hit(key);
+
+    const user = db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(email);
+    const matches = password.length <= 128
+      && await verifyPassword(password, user ? user.password_hash : await dummyHash);
+    if (!user || !matches) {
+      return res.status(401).json({ error: 'Неправильна пошта або пароль' });
+    }
+    limiter.clear(key);
+    startSession(req, res, user.id);
+    res.json({ user: { email } });
+  });
+
+  router.post('/logout', (req, res) => {
+    endSession(req);
+    res.clearCookie(COOKIE, cookieOptions(req));
+    res.status(204).end();
+  });
+
+  router.get('/me', (req, res) => {
+    const user = currentUser(req);
+    res.json({ user: user ? { email: user.email } : null });
+  });
+
+  return { router, requireUser };
+}
+\end{code}
+
+\appendixpage{app:projects}{Керування проєктами на сервері}
+\codefile{server/src/projects.js}
+\begin{code}[firstnumber=1]
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+
+const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+
+const isProjectData = (data) => isObject(data) && isObject(data.room) && Array.isArray(data.doors);
+
+function cleanName(name) {
+  const text = typeof name === 'string' ? name.trim() : '';
+  return text.length >= 1 && text.length <= 100 ? text : null;
+}
+
+// What the project list needs to draw a card, without sending the whole project.
+function summarize(data) {
+  const rooms = (Array.isArray(data.rooms) ? data.rooms : [])
+    .slice(0, 100)
+    .map((room) => ({
+      x: Number(room?.x) || 0,
+      z: Number(room?.z) || 0,
+      width: Number(room?.width) || 0,
+      length: Number(room?.length) || 0,
+    }))
+    .filter((room) => room.width > 0 && room.length > 0);
+  return { rooms, elementCount: Array.isArray(data.elements) ? data.elements.length : 0 };
+}
+
+const toListItem = (row) => ({
+  id: row.id,
+  name: row.name,
+  updatedAt: row.updated_at,
+  ...JSON.parse(row.summary),
+});
+
+export function createProjectsRouter(db, requireUser) {
+  const router = express.Router();
+  // Authentication runs first, so anonymous requests never get a large body parsed.
+  router.use(requireUser);
+  router.use(express.json({ limit: '15mb' }));
+
+  const findOwned = (req) => db.prepare('SELECT * FROM projects WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  const notFound = (res) => res.status(404).json({ error: 'Проєкт не знайдено' });
+
+  router.get('/', (req, res) => {
+    const rows = db.prepare(`
+      SELECT id, name, summary, updated_at FROM projects
+      WHERE user_id = ? ORDER BY updated_at DESC
+    `).all(req.user.id);
+    res.json({ projects: rows.map(toListItem) });
+  });
+
+  router.post('/', (req, res) => {
+    const name = cleanName(req.body?.name);
+    const data = req.body?.data;
+    if (!name) return res.status(400).json({ error: 'Назва має містити від 1 до 100 символів' });
+    if (!isProjectData(data)) return res.status(400).json({ error: 'Невірний формат проєкту' });
+    const id = randomUUID();
+    const now = Date.now();
+    const summary = summarize(data);
+    db.prepare(`
+      INSERT INTO projects (id, user_id, name, data, summary, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, req.user.id, name, JSON.stringify(data), JSON.stringify(summary), now, now);
+    res.status(201).json({ project: { id, name, updatedAt: now, ...summary } });
+  });
+
+  router.get('/:id', (req, res) => {
+    const row = findOwned(req);
+    if (!row) return notFound(res);
+    res.json({ project: { ...toListItem(row), data: JSON.parse(row.data) } });
+  });
+
+  router.put('/:id', (req, res) => {
+    const row = findOwned(req);
+    if (!row) return notFound(res);
+    const { name: newName, data } = req.body ?? {};
+    const name = newName === undefined ? row.name : cleanName(newName);
+    if (!name) return res.status(400).json({ error: 'Назва має містити від 1 до 100 символів' });
+    if (data !== undefined && !isProjectData(data)) {
+      return res.status(400).json({ error: 'Невірний формат проєкту' });
+    }
+    const json = data === undefined ? row.data : JSON.stringify(data);
+    const summary = data === undefined ? row.summary : JSON.stringify(summarize(data));
+    const now = Date.now();
+    db.prepare('UPDATE projects SET name = ?, data = ?, summary = ?, updated_at = ? WHERE id = ?')
+      .run(name, json, summary, now, row.id);
+    res.json({ project: { id: row.id, name, updatedAt: now, ...JSON.parse(summary) } });
+  });
+
+  router.delete('/:id', (req, res) => {
+    const result = db.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?')
+      .run(req.params.id, req.user.id);
+    if (!result.changes) return notFound(res);
+    res.status(204).end();
+  });
+
+  return router;
+}
+\end{code}
+
+\appendixpage{app:autosave}{Збереження проєктів на стороні клієнта}
+\codefile{code/js/home.js} (збереження, створення, імпорт і відкриття проєктів)
+\begin{code}[firstnumber=84]
+  // Runs one user action at a time so double clicks can't create duplicates.
+  async function exclusive(action) {
+    if (busy) return;
+    busy = true;
+    try {
+      await action();
+    } catch (err) {
+      app.message(err.message);
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---------- Saving ----------
+  async function save() {
+    const doc = current;
+    if (!doc || !doc.id) return true;
+    while (saving) await saving;
+    if (doc !== current) return true;
+    const json = snapshot();
+    if (json === doc.savedJson) return true;
+    if (!user) return false;
+
+    setStatus('Збереження…');
+    saving = api.updateProject(doc.id, { data: JSON.parse(json) })
+      .then(() => {
+        doc.savedJson = json;
+        if (doc === current) setStatus('Збережено');
+        return true;
+      })
+      .catch((err) => {
+        retryAt = Date.now() + RETRY_MS;
+        if (err.status === 401) sessionExpired();
+        if (doc === current) setStatus(`Не збережено: ${err.message}`, true);
+        return false;
+      })
+      .finally(() => { saving = null; });
+    return saving;
+  }
+
+  async function canLeave() {
+    if (!current) return true;
+    if (current.id) {
+      return (await save())
+        || confirm('Не вдалося зберегти зміни на сервері. Продовжити без них?');
+    }
+    return !isDirty()
+      || confirm('Поточний проєкт не збережено. Незбережені зміни буде втрачено. Продовжити?');
+  }
+
+  async function storeCurrent() {
+    const doc = current;
+    const json = snapshot();
+    const { project } = await api.createProject(doc.name, JSON.parse(json));
+    if (doc !== current) return;
+    setCurrent({ id: project.id, owner: user.email, name: project.name, savedJson: json });
+  }
+
+  // ---------- Projects ----------
+  function nextProjectName() {
+    const names = new Set(projects.map((p) => p.name));
+    let n = projects.length + 1;
+    while (names.has(`Проєкт ${n}`)) n += 1;
+    return `Проєкт ${n}`;
+  }
+
+  async function adoptOpenProject(name) {
+    setCurrent({ id: null, owner: null, name, savedJson: snapshot() });
+    if (!user) return;
+    const mine = session;
+    try {
+      await storeCurrent();
+      if (mine === session) await refreshList();
+    } catch (err) {
+      if (err.status === 401) sessionExpired();
+      setStatus(`Не збережено: ${err.message}`, true);
+    }
+  }
+
+  async function createNew() {
+    if (!(await canLeave())) return;
+    session += 1;
+    setCurrent(null);
+    app.openBlank();
+    app.message('');
+    await adoptOpenProject(user ? nextProjectName() : 'Новий проєкт');
+  }
+
+  async function importText(text, fileName, handle) {
+    const data = JSON.parse(text);
+    if (!app.isProjectData(data)) throw new Error('Помилка імпорту: невірний формат файлу');
+    if (!(await canLeave())) return;
+    session += 1;
+    setCurrent(null);
+    try {
+      app.openData(data, handle);
+    } catch (err) {
+      app.close();
+      throw new Error(`Помилка імпорту: ${err.message}`);
+    }
+    app.message('Дані успішно імпортовано.', true);
+    await adoptOpenProject(fileName.replace(/\.json$/i, '').slice(0, 100) || 'Імпортований проєкт');
+  }
+
+  async function openProject(id) {
+    if (current?.id === id) {
+      app.showEditor();
+      return;
+    }
+    if (!(await canLeave())) return;
+    const { project } = await api.getProject(id);
+    session += 1;
+    setCurrent(null);
+    try {
+      app.openData(project.data, null);
+    } catch (err) {
+      app.close();
+      throw new Error(`Не вдалося відкрити проєкт: ${err.message}`);
+    }
+    app.message('');
+    setCurrent({ id, owner: user.email, name: project.name, savedJson: snapshot() });
+  }
+\end{code}
+
+\appendixpage{app:algorithms}{Алгоритми трасування та розкрою}
+\codefile{code/app.js} (ортогональна ділянка маршруту)
+\begin{code}[firstnumber=1172]
+// Orthogonal route for one leg P→Q, staying on walls/ceiling (returns points
+// after P, including Q), with 90° turns only. `forceCeiling` always goes up
+// over the ceiling. When P and Q sit in different rooms, the run goes at the
+// lower of the two ceiling levels so the horizontal crossing pierces the
+// shared wall and still fits under both ceilings.
+function orthoLeg(P, Q, forceCeiling) {
+  const sp = nodeSurface(P);
+  const sq = nodeSurface(Q);
+  const rp = sp.room || activeRoom();
+  const rq = sq.room || rp;
+  const sameRoom = rp.id === rq.id;
+  if (!forceCeiling && sameRoom && sp.type === 'wall' && sq.type === 'wall' && sp.wall === sq.wall) {
+    return [new THREE.Vector3(Q.x, P.y, Q.z), Q]; // L on the same wall
+  }
+  const cy = Math.min(rp.floor + rp.height, rq.floor + rq.height) - 0.02;
+  const res = [];
+  if (Math.abs(P.y - cy) > 1e-4) res.push(new THREE.Vector3(P.x, cy, P.z)); // up/down the wall
+  // Across the ceiling strictly with 90° turns (Manhattan, no diagonals).
+  if (Math.abs(P.x - Q.x) > 1e-4 && Math.abs(P.z - Q.z) > 1e-4) {
+    res.push(new THREE.Vector3(Q.x, cy, P.z));
+  }
+  if (Math.abs(Q.y - cy) > 1e-4) res.push(new THREE.Vector3(Q.x, cy, Q.z));
+  res.push(Q); // down to Q (or straight if Q at run level)
+  return res;
+}
+\end{code}
+
+\codefile{code/js/drywall.js} (пул відрізків і гільйотинний розріз)
+\begin{code}[firstnumber=79]
+// A shared pool of rectangular offcuts, with guillotine splitting and best-fit
+// search. Offcuts may be cut in any order (global best-fit over the whole pool).
+// Each offcut carries `from` = the source sheet's id, so we can report which
+// panel a reused/leftover piece was cut from.
+function makePool(minSide = MIN_SIDE, minArea = MIN_AREA) {
+  const pool = [];
+  // Source sheets whose offcuts have already been used elsewhere — such a sheet
+  // can no longer be eliminated (something depends on its leftover material).
+  const consumedFrom = new Set();
+  const markConsumed = (from) => { if (from != null) consumedFrom.add(from); };
+
+  const add = (w, h, from) => {
+    w = round2(w); h = round2(h);
+    if (w >= minSide && h >= minSide && w * h >= minArea) pool.push({ w, h, from });
+  };
+
+  // Guillotine-split a source rect (W×H) after cutting a (pw×ph) corner piece.
+  // Pick the cut direction that keeps the larger remaining rectangle intact.
+  const split = (W, H, pw, ph, from) => {
+    if (!(pw <= W + EPS && ph <= H + EPS)) { const t = pw; pw = ph; ph = t; } // rotate to fit
+    const rightW = W - pw;
+    const topH = H - ph;
+    const optA = Math.max(rightW * H, pw * topH); // cut full-height right strip first
+    const optB = Math.max(rightW * ph, W * topH); // cut full-width top strip first
+    if (optA >= optB) { add(rightW, H, from); add(pw, topH, from); }
+    else { add(rightW, ph, from); add(W, topH, from); }
+  };
+
+  // Best-fit offcut for a (w×h) piece (either orientation); least leftover wins.
+  const take = (w, h) => {
+    let best = -1;
+    let bestWaste = Infinity;
+    let bestRot = false;
+    for (let i = 0; i < pool.length; i++) {
+      const o = pool[i];
+      const waste = o.w * o.h - w * h;
+      if (o.w + EPS >= w && o.h + EPS >= h && waste < bestWaste) {
+        best = i; bestWaste = waste; bestRot = false;
+      }
+      if (o.w + EPS >= h && o.h + EPS >= w && waste < bestWaste) {
+        best = i; bestWaste = waste; bestRot = true;
+      }
+    }
+    if (best < 0) return null;
+    const o = pool.splice(best, 1)[0];
+    markConsumed(o.from);
+    return { o, rot: bestRot };
+  };
+
+  const list = () => pool.slice();
+  const isConsumed = (from) => consumedFrom.has(from);
+
+  // Remove & return all offcuts that came from sheet `from` (for rollback).
+  const removeFrom = (from) => {
+    const out = [];
+    for (let i = pool.length - 1; i >= 0; i--) {
+      if (pool[i].from === from) out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  };
+  const restore = (arr) => { arr.forEach((o) => pool.push(o)); };
+
+  // Consume specific offcuts (by index into a prior list() snapshot).
+  const consume = (idxs) => {
+    idxs.slice().sort((a, b) => b - a).forEach((i) => {
+      const o = pool.splice(i, 1)[0];
+      if (o) markConsumed(o.from);
+    });
+  };
+
+  const leftover = () => pool.reduce((s, o) => s + o.w * o.h, 0);
+  return { add, split, take, list, leftover, isConsumed, removeFrom, restore, consume };
+}
+\end{code}
+
+\codefile{code/js/drywall.js} (складання ділянки зі шматків)
+\begin{code}[firstnumber=339]
+// Can a single w×h rectangle be tiled by a subset of `rects` (leftovers) via
+// guillotine cuts (each leftover used once, trimmed as needed)? Backtracking
+// search bounded by an op limit. Returns the used indices or null.
+function coverRect(w, h, rects, used, ops) {
+  if (w <= EPS || h <= EPS) return [];
+  if (ops.n++ > ops.limit) return null;
+  // 1) cover the whole rect with one leftover (smallest sufficient → save big ones).
+  let single = -1;
+  let bestA = Infinity;
+  for (let i = 0; i < rects.length; i++) {
+    if (used[i]) continue;
+    const o = rects[i];
+    if (((o.w + EPS >= w && o.h + EPS >= h) || (o.h + EPS >= w && o.w + EPS >= h)) && o.w * o.h < bestA) {
+      bestA = o.w * o.h; single = i;
+    }
+  }
+  if (single >= 0) { used[single] = true; return [single]; }
+  // 2) guillotine cut: try each distinct leftover dimension as a cut line.
+  const ws = new Set();
+  const hs = new Set();
+  for (let i = 0; i < rects.length; i++) {
+    if (used[i]) continue;
+    [rects[i].w, rects[i].h].forEach((d) => {
+      if (d > EPS && d < w - EPS) ws.add(round2(d));
+      if (d > EPS && d < h - EPS) hs.add(round2(d));
+    });
+  }
+  for (const cw of ws) {
+    const a = coverRect(cw, h, rects, used, ops);
+    if (a) {
+      const b = coverRect(w - cw, h, rects, used, ops);
+      if (b) return a.concat(b);
+      a.forEach((i) => { used[i] = false; }); // rollback left
+    }
+  }
+  for (const ch of hs) {
+    const a = coverRect(w, ch, rects, used, ops);
+    if (a) {
+      const b = coverRect(w, h - ch, rects, used, ops);
+      if (b) return a.concat(b);
+      a.forEach((i) => { used[i] = false; });
+    }
+  }
+  return null;
+}
+
+// Cover a whole net region (list of rectangles) from a pool snapshot, using each
+// offcut at most once. Returns { idxs, fromPids } or null.
+function coverRegion(regionRects, rects) {
+  const used = new Array(rects.length).fill(false);
+  const ops = { n: 0, limit: 60000 };
+  const idxs = [];
+  for (const rr of regionRects) {
+    const got = coverRect(rr.w, rr.h, rects, used, ops);
+    if (!got) return null;
+    idxs.push(...got);
+  }
+  return { idxs, fromPids: idxs.map((i) => rects[i].from) };
+}
+\end{code}
+
+\codefile{code/js/drywall.js} (основні проходи планувальника)
+\begin{code}[firstnumber=399]
+// Main entry: returns { cells, newSheets, reused, assembled, skipped, offcuts, leftover }.
+// cells carry { si, x, y, w, h, status, num, cutouts } for rendering.
+// status ∈ 'full' | 'full-hole' | 'cut' | 'offcut' | 'patched' | 'skip'.
+// When `useLeftovers` is on, an extra pass eliminates the least-used new sheets
+// by re-building them from leftover strips (status 'patched').
+export function planDrywall({ sw, sh, orient, stagger, surfaces, useLeftovers = false }) {
+  if (orient === 'econ') return planEcon({ sw, sh, surfaces });
+  const pieces = buildPieces(surfaces, sw, sh, orient, stagger);
+  const pool = makePool();
+  let newSheets = 0;
+  let reused = 0;
+  let assembled = 0;
+  let pid = 0; // id assigned to every newly-bought sheet (source of offcuts)
+
+  // Pass 1: full-size sheets. Each needs a brand-new sheet; a door/arch cut-out
+  // inside it becomes reusable material seeded into the pool (tagged with pid).
+  pieces.filter((p) => p.net > EPS && p.isFull).forEach((p) => {
+    p.status = p.openArea > EPS ? 'full-hole' : 'full';
+    p.pid = ++pid;
+    newSheets += 1;
+    p.cutouts.forEach((r) => pool.add(r.w, r.h, p.pid));
+  });
+
+  // Pass 2: edge pieces, largest first (first-fit-decreasing). Reuse an offcut
+  // when one fits; otherwise open a new sheet and return its remainder to pool.
+  pieces.filter((p) => p.net > EPS && !p.isFull)
+    .sort((a, b) => (b.w * b.h) - (a.w * a.h))
+    .forEach((p) => {
+      const hit = pool.take(p.w, p.h);
+      let src;
+      if (hit) {
+        reused += 1;
+        p.status = 'offcut';
+        p.fromPid = hit.o.from; // panel this offcut originally came from
+        src = hit.o.from;
+        const pw = hit.rot ? p.h : p.w;
+        const ph = hit.rot ? p.w : p.h;
+        pool.split(hit.o.w, hit.o.h, pw, ph, src);
+      } else {
+        newSheets += 1;
+        p.status = 'cut';
+        p.pid = ++pid;
+        src = p.pid;
+        pool.split(sw, sh, p.w, p.h, src);
+      }
+      // This edge piece's own door/arch cut-out is also reusable.
+      p.cutouts.forEach((r) => pool.add(r.w, r.h, src));
+    });
+
+  // Optional pass: eliminate the least-used new sheets by assembling their net
+  // area (footprint minus door/arch holes) from leftover pieces. Targets bought
+  // sheets with the smallest used area first; only a sheet whose own offcuts are
+  // all still unused can go.
+  if (useLeftovers) {
+    let improved = true;
+    let guard = 0;
+    while (improved && guard++ < 1000) {
+      improved = false;
+      const cands = pieces
+        .filter((p) => (p.status === 'cut' || p.status === 'full' || p.status === 'full-hole')
+          && p.net > EPS && p.pid != null && !pool.isConsumed(p.pid))
+        .sort((a, b) => a.net - b.net);
+      for (const p of cands) {
+        const removed = pool.removeFrom(p.pid); // this sheet leaves with its offcuts
+        const region = decomposeNet(p.w, p.h, p.holes);
+        const cover = coverRegion(region, pool.list());
+        if (cover) {
+          pool.consume(cover.idxs);
+          p.status = 'patched';
+          p.builtFromPids = cover.fromPids.filter((x) => x != null);
+          newSheets -= 1;
+          assembled += 1;
+          improved = true;
+          break; // pool changed → restart the scan
+        }
+        pool.restore(removed); // rollback: keep the sheet
+      }
+    }
+  }
+\end{code}
+

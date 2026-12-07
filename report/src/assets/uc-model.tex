@@ -1,0 +1,42 @@
+% Діаграма прецедентів: моделювання та розрахунки (UML Use Case).
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    uc/.style={draw, thick, ellipse, align=center, font=\footnotesize, minimum width=5.6cm, minimum height=0.95cm, inner sep=1pt},
+    boundary/.style={draw, thick, rounded corners=2pt},
+    assoc/.style={semithick},
+    dep/.style={semithick, dashed, -{Straight Barb[length=2mm]}},
+    stereo/.style={font=\scriptsize\itshape, inner sep=1pt, fill=white},
+    alabel/.style={font=\footnotesize, align=center},
+    actor/.pic={
+        \draw[semithick] (0,0) circle (0.19);
+        \draw[semithick] (0,-0.19) -- (0,-0.78);
+        \draw[semithick] (-0.32,-0.40) -- (0.32,-0.40);
+        \draw[semithick] (0,-0.78) -- (-0.27,-1.22);
+        \draw[semithick] (0,-0.78) -- (0.27,-1.22);
+    }
+}
+\begin{tikzpicture}[x=1cm, y=1cm]
+\draw[boundary] (3.3,0.6) rectangle (16.3,-12.4);
+\node[font=\small\bfseries] at (9.8,0.1) {Редактор і розрахунки};
+
+\node[uc] (rooms) at (7.0,-1.0)  {Задати кімнати};
+\node[uc] (doors) at (7.0,-2.35) {Додати двері та арки};
+\node[uc] (elem)  at (7.0,-3.7)  {Розмістити обладнання,\\світильники та декор};
+\node[uc] (edit)  at (7.0,-5.05) {Редагувати виділений об'єкт};
+\node[uc] (wire)  at (7.0,-6.4)  {Прокласти провід};
+\node[uc] (view)  at (7.0,-7.75) {Переглянути 3D-модель};
+\node[uc] (undo)  at (7.0,-9.1)  {Скасувати дію};
+\node[uc] (calc)  at (7.0,-10.45){Розрахувати матеріали};
+
+\node[uc, minimum width=3.4cm] (point) at (13.9,-6.4)  {Додати контрольну\\точку};
+\node[uc, minimum width=3.4cm] (cut)   at (13.9,-9.55) {Побудувати розкрій\\гіпсокартону};
+\node[uc, minimum width=3.4cm] (model) at (13.9,-11.45){Показати розкладку\\на моделі};
+
+\draw[dep] (point.west) -- (wire.east) node[stereo, midway] {«extend»};
+\draw[dep] (cut.west) -- (calc.north east) node[stereo, midway] {«extend»};
+\draw[dep] (model.north) -- (cut.south) node[stereo, midway] {«extend»};
+
+\pic at (1.2,-5.2) {actor};
+\node[alabel] at (1.2,-6.85) {Користувач};
+\foreach \n in {rooms,doors,elem,edit,wire,view,undo,calc} \draw[assoc] (1.65,-5.7) -- (\n.west);
+\end{tikzpicture}

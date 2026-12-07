@@ -1,0 +1,29 @@
+% Діаграма контейнерів (C4, рівень 2).
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    person/.style={draw, thick, rounded corners=10pt, align=center, font=\footnotesize, text width=3.4cm, minimum height=1.2cm, fill=black!12},
+    cont/.style={draw, thick, rounded corners=2pt, align=center, font=\footnotesize, text width=4.3cm, minimum height=1.7cm, fill=black!4},
+    ext/.style={draw, thick, dashed, rounded corners=2pt, align=center, font=\footnotesize, text width=3.6cm, minimum height=1.3cm},
+    sys/.style={draw, thick, dashed, rounded corners=4pt, inner sep=10pt},
+    ar/.style={semithick, -{Latex[length=2.2mm]}},
+    lb/.style={font=\scriptsize, align=center, fill=white, inner sep=1.5pt}
+}
+\begin{tikzpicture}
+\node[person] (user) at (0,0) {\textbf{Користувач}\\{\scriptsize гість або зареєстрований}};
+\node[cont] (web) at (0,-3.2) {\textbf{Вебклієнт}\\{\scriptsize [JavaScript, Three.js, у браузері]}\\{\scriptsize редактор, 3D-модель, розрахунки}};
+\node[cont] (api) at (7.4,-3.2) {\textbf{Сервер застосунку}\\{\scriptsize [Node.js, Express]}\\{\scriptsize статичні файли, REST API, автентифікація}};
+\node[cont] (db) at (7.4,-6.8) {\textbf{База даних}\\{\scriptsize [SQLite, файл app.db]}\\{\scriptsize користувачі, сеанси, проєкти}};
+\node[ext] (cdn) at (7.4,0) {\textbf{CDN unpkg}\\{\scriptsize бібліотека Three.js}};
+\node[ext] (files) at (0,-6.8) {\textbf{Файли користувача}\\{\scriptsize проєкти у форматі JSON}};
+
+\begin{scope}[on background layer]
+\node[sys, fit=(web)(api)(db), inner xsep=8pt] (s) {};
+\end{scope}
+
+\draw[ar] (user) -- node[lb]{працює в браузері} (web);
+\draw[ar] (web) -- node[lb]{HTTP,\\JSON} (api);
+\draw[ar] (api) -- node[lb]{SQL} (db);
+\draw[ar] (web.north east) -- node[lb]{завантажує модулі} (cdn.south west);
+\draw[ar, {Latex[length=2.2mm]}-{Latex[length=2.2mm]}] (web) -- node[lb]{імпорт і збереження} (files);
+\node[font=\scriptsize\itshape, anchor=north west] at ([yshift=-2pt]s.south west) {};
+\end{tikzpicture}
