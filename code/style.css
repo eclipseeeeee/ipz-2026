@@ -1067,3 +1067,26 @@ button.tiny:hover { background: var(--panel-3); color: var(--text); }
 @media (max-width: 1180px) {
   #sceneHint { left: 14px; bottom: 64px; }
 }
+
+/* ---------- Calculations: group lines ---------- */
+.line-table-wrap { overflow-x: auto; margin-bottom: 8px; }
+.line-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.line-table th,
+.line-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.line-table th { font-weight: 600; color: var(--muted); white-space: nowrap; }
+.line-details { margin-top: 12px; font-size: 13px; }
+.line-details summary { cursor: pointer; color: var(--text-strong); }
+.line-issues { margin: 8px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.line-ok { color: var(--ok); }
+.line-bad { color: var(--error-soft); }
+.line-idle { color: var(--muted); }

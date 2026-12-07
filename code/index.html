@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Візуалізація кімнати 3D — розрахунок площі стін</title>
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
   <script type="importmap">
     {
       "imports": {
@@ -264,6 +264,7 @@
           <div class="field"><label for="elemOffset">Зсув (м)</label><input type="number" id="elemOffset" min="0" step="0.05" value="0.5" /></div>
           <div class="field"><label for="elemElevation">Висота від підлоги (м)</label><input type="number" id="elemElevation" min="0" step="0.05" value="0.3" /></div>
         </div>
+        <div id="elemPowerRow" class="field" hidden><label for="elemPower">Потужність споживача (Вт)</label><input type="number" id="elemPower" min="0" max="100000" step="50" value="1200" /></div>
         <div id="elemSizeRow" class="fields-2" hidden>
           <div class="field"><label for="elemWidth">Ширина щитка (м)</label><input type="number" id="elemWidth" min="0.05" step="0.01" value="0.32" /></div>
           <div class="field"><label for="elemHeight">Висота щитка (м)</label><input type="number" id="elemHeight" min="0.05" step="0.01" value="0.5" /></div>
@@ -286,6 +287,7 @@
           <div class="field"><label for="lightOffset">Зсув (м)</label><input type="number" id="lightOffset" min="0" step="0.05" value="1" /></div>
           <div class="field"><label for="lightElevation">Висота від підлоги (м)</label><input type="number" id="lightElevation" min="0" step="0.05" value="2" /></div>
         </div>
+        <div class="field"><label for="lightPower">Потужність (Вт)</label><input type="number" id="lightPower" min="0" max="100000" step="5" value="60" /></div>
         <button type="button" id="addLightBtn">Додати світильник</button>
         <button type="button" id="cancelLightBtn" class="secondary" hidden>Відхилити</button>
         <p id="lightError" class="error" role="alert"></p>
@@ -317,6 +319,7 @@
           <div class="field"><label for="selWireCores">Кількість жил</label><input type="number" id="selWireCores" min="1" step="1" /></div>
           <div class="field"><label for="selWireDiam">Діаметр (мм)</label><input type="number" id="selWireDiam" min="0.1" step="0.1" /></div>
         </div>
+        <div class="field" id="selWireSectionField"><label for="selWireSection">Переріз жили (мм²)</label><select id="selWireSection"><option value="">Авто (за розрахунком лінії)</option><option value="1.5">1,5</option><option value="2.5">2,5</option><option value="4">4</option><option value="6">6</option><option value="10">10</option><option value="16">16</option></select></div>
         <label class="toggle"><input type="checkbox" id="selWireCeiling" /> Прокладати через стелю</label>
         <p class="wire-length">Довжина за маршрутом: <strong id="selWireLength"></strong></p>
       </div>
@@ -373,6 +376,11 @@
         </button>
         <button type="button" class="calc-card" data-card="wires" aria-pressed="false">
           <span class="calc-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h8v12h8M4 4v4M20 16v4"></path></svg>Проводка</span>
+          <span class="calc-card-value"></span>
+          <span class="calc-card-note"></span>
+        </button>
+        <button type="button" class="calc-card" data-card="lines" aria-pressed="false">
+          <span class="calc-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg>Лінії та навантаження</span>
           <span class="calc-card-value"></span>
           <span class="calc-card-note"></span>
         </button>
@@ -457,6 +465,19 @@
           <div id="wireCalcResults"></div>
         </div>
       </section>
+      <section class="calc-pane" data-calc="lines" hidden>
+        <div class="calc-params">
+          <h2>Параметри</h2>
+          <p class="calc-intro">Лінією вважається кожен провід типу «Живлення», що виходить зі щитка, разом з усім, що за ним живиться. Потужність задається на елементах і світильниках.</p>
+          <div class="field"><label for="lineVoltage">Напруга (В)</label><input type="number" id="lineVoltage" min="1" step="1" value="230" /></div>
+          <div class="field"><label for="lineCos">Коефіцієнт потужності cos φ</label><input type="number" id="lineCos" min="0.1" max="1" step="0.01" value="0.95" /></div>
+          <div class="field"><label for="lineDemand">Коефіцієнт попиту (0–1)</label><input type="number" id="lineDemand" min="0.1" max="1" step="0.05" value="1" /></div>
+        </div>
+        <div class="calc-details">
+          <h2>Лінії та навантаження: деталі</h2>
+          <div id="lineResults"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -473,6 +494,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

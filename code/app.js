@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { round2, hexToNum, colorHex, clampv } from './js/utils.js?v=2';
 import { planDrywall } from './js/drywall.js?v=2';
 import { initHome } from './js/home.js';
+import { analyzeLines, SECTIONS, GROUPING, allowedCurrent, DROP_LIMIT, SINGLE_PHASE_LIMIT_W } from './js/lines.js';
 
 // Names and ids from project files end up in innerHTML, so markup characters are not allowed.
 const cleanName = (name) => String(name ?? '').replace(/[<>"]/g, '').trim();
@@ -104,14 +105,14 @@ function getTexture(url, key, configure) {
 
 // Electrical element metadata: label, color, on-wall size (w × h) in meters.
 const elementTypes = {
-  socket: { label: 'Розетка', color: 0x22c55e, size: [0.09, 0.09], gangs: 1 },
-  socket2: { label: 'Розетка подвійна', color: 0x22c55e, size: [0.17, 0.09], gangs: 2 },
-  socket3: { label: 'Розетка потрійна', color: 0x22c55e, size: [0.25, 0.09], gangs: 3 },
+  socket: { label: 'Розетка', color: 0x22c55e, size: [0.09, 0.09], gangs: 1, power: 300 },
+  socket2: { label: 'Розетка подвійна', color: 0x22c55e, size: [0.17, 0.09], gangs: 2, power: 600 },
+  socket3: { label: 'Розетка потрійна', color: 0x22c55e, size: [0.25, 0.09], gangs: 3, power: 900 },
   switch: { label: 'Вимикач', color: 0xeab308, size: [0.09, 0.09], gangs: 1 },
   switch2: { label: 'Вимикач подвійний', color: 0xeab308, size: [0.09, 0.09], gangs: 2, keys: true },
   switch3: { label: 'Вимикач потрійний', color: 0xeab308, size: [0.09, 0.09], gangs: 3, keys: true },
-  combo: { label: 'Комбінований (розетка+вимикач)', color: 0x22c55e, size: [0.09, 0.17], combo: true },
-  wireout: { label: 'Вивід проводки', color: 0xa855f7, size: [0.05, 0.05] },
+  combo: { label: 'Комбінований (розетка+вимикач)', color: 0x22c55e, size: [0.09, 0.17], combo: true, power: 300 },
+  wireout: { label: 'Вивід проводки', color: 0xa855f7, size: [0.05, 0.05], power: 2000 },
   panel: { label: 'Електрощиток', color: 0x9ca3af, size: [0.32, 0.5] },
   junction: { label: 'Розподільча коробка', color: 0xb45309, size: [0.1, 0.1] },
 };
@@ -123,6 +124,25 @@ function elemSize(el) {
   const h = isFinite(el.h) && el.h > 0 ? el.h : def[1];
   return [w, h];
 }
+
+// Starting values only; the user sets the real power of every socket, outlet and light.
+// A socket point gets an average 300 W (appliances on one line rarely run together, which is
+// why a 16 A group serves about ten points); a heavy appliance such as a kettle, an oven or a
+// washing machine (1.0–1.5 kW) is entered by hand. A boiler is about 2 kW, a lamp 10–60 W.
+const MAX_POWER = 100000;
+const DEFAULT_LIGHT_POWER = 60;
+
+// Power of a consumer in watts, or null for elements that take no load (panel, switch, box).
+function elementPower(el) {
+  const typical = (elementTypes[el.type] || {}).power;
+  if (typical === undefined) return null;
+  return isFinite(el.power) && el.power >= 0 ? el.power : typical;
+}
+const lightPowerOf = (light) => (isFinite(light.power) && light.power >= 0 ? light.power : DEFAULT_LIGHT_POWER);
+const importedPower = (value) => {
+  const power = parseFloat(value);
+  return isFinite(power) && power >= 0 && power <= MAX_POWER ? { power } : {};
+};
 
 const wallNames = {
   north: 'Північна',
@@ -1452,6 +1472,11 @@ const els = {
   elemType: document.getElementById('elemType'),
   elemWall: document.getElementById('elemWall'),
   elemSide: document.getElementById('elemSide'),
+  elemPowerRow: document.getElementById('elemPowerRow'),
+  elemPower: document.getElementById('elemPower'),
+  lightPower: document.getElementById('lightPower'),
+  selWireSection: document.getElementById('selWireSection'),
+  selWireSectionField: document.getElementById('selWireSectionField'),
   elemSizeRow: document.getElementById('elemSizeRow'),
   elemWidth: document.getElementById('elemWidth'),
   elemHeight: document.getElementById('elemHeight'),
@@ -1651,6 +1676,7 @@ function renderCalculations() {
   renderRailCalc();
   renderPlinthCalc();
   renderWireCalc();
+  renderLinesCalc();
   renderDrywallCalc();
 }
 
@@ -1880,6 +1906,138 @@ function renderWireCalc() {
     `${plural(state.wires.length, 'провід', 'проводи', 'проводів')}, запас ${round2(slack)} %`);
 }
 
+// ---------- Group lines: load, breaker, cable section, voltage drop ----------
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// A node as the user sees it: room, type and place on the wall or ceiling.
+function lineNodeLabel(node) {
+  const room = state.rooms.length > 1 ? `${roomOf(node).name} · ` : '';
+  if (node.mount !== undefined) {
+    const place = node.mount === 'wall'
+      ? `${wallNames[node.wall].toLowerCase()}, ${round2(node.offset)} м`
+      : `стеля ${round2(node.x)}; ${round2(node.z)}`;
+    return `${room}Світильник (${place})`;
+  }
+  return `${room}${elemLabel(node)} (${wallNames[node.wall].toLowerCase()}, ${round2(node.offset)} м)`;
+}
+
+// The power wiring as a graph for the lines module.
+function lineInput() {
+  const nodes = [
+    ...state.elements.map((el) => {
+      const power = elementPower(el);
+      return {
+        id: el.id,
+        label: lineNodeLabel(el),
+        kind: el.type === 'panel' ? 'panel' : power === null ? 'passive' : 'consumer',
+        power: power ?? 0,
+        light: false,
+      };
+    }),
+    ...state.lights.map((light) => ({
+      id: light.id, label: lineNodeLabel(light), kind: 'consumer', power: lightPowerOf(light), light: true,
+    })),
+  ];
+  const wires = state.wires
+    .filter((wire) => (wire.cable || 'power') === 'power')
+    .map((wire) => ({ id: wire.id, from: wire.from, to: wire.to, length: wireLength(wire), section: wire.section || null }));
+  return { nodes, wires };
+}
+
+const fixed = (value, digits = 1) => Number(value).toFixed(digits);
+
+// Sections set by hand on the wires of a line, shown under the recommended one.
+function chosenSections(line) {
+  const chosen = [...new Set(line.segments.filter((seg) => !seg.auto).map((seg) => seg.section))];
+  return chosen.length ? `<br><small>задано: ${chosen.join(', ')}</small>` : '';
+}
+
+function lineStatusCell(line) {
+  if (line.status === 'ok') return '<span class="line-ok">норма</span>';
+  if (line.status === 'bad') return '<span class="line-bad">потребує уваги</span>';
+  return '<span class="line-idle">без навантаження</span>';
+}
+
+function lineDetails(line, voltage) {
+  const segments = line.segments.map((s) => (
+    `<tr><td>${esc(s.from)} → ${esc(s.to)}</td><td>${fixed(s.length, 2)}</td><td>${Math.round(s.powerDown)}</td>` +
+    `<td>${fixed(s.current)}</td><td class="${s.ok ? '' : 'line-bad'}">${s.section ?? '—'}${s.auto ? ' (авто)' : ''}</td>` +
+    `<td>${s.drop == null ? '—' : fixed((s.drop / voltage) * 100, 2)}</td></tr>`
+  )).join('');
+  const issues = line.issues.map((i) => `<li class="${i.level === 'bad' ? 'line-bad' : ''}">${esc(i.text)}</li>`).join('');
+  const consumers = line.consumers.length
+    ? line.consumers.map((c) => `${esc(c.label)} — ${c.power} Вт`).join('; ')
+    : 'немає';
+  return (
+    `<details class="line-details"><summary>Лінія ${line.number}: ${esc(line.title)}</summary>` +
+    `<p class="calc-note">Споживачі: ${consumers}.</p>` +
+    `<table class="line-table"><thead><tr><th>Ділянка</th><th>L, м</th><th>P, Вт</th><th>I, А</th><th>Переріз, мм²</th><th>ΔU, %</th></tr></thead>` +
+    `<tbody>${segments}</tbody></table>` +
+    (issues ? `<ul class="line-issues">${issues}</ul>` : '') +
+    `</details>`
+  );
+}
+
+function renderLinesCalc() {
+  const out = document.getElementById('lineResults');
+  if (!out) return;
+  const params = {
+    voltage: numVal('lineVoltage', 230),
+    cosPhi: numVal('lineCos', 0.95),
+    demand: numVal('lineDemand', 1),
+  };
+  const { nodes, wires } = lineInput();
+  const result = analyzeLines({ nodes, wires, params });
+  const { lines, totals } = result;
+
+  if (!nodes.some((n) => n.kind === 'panel')) {
+    setCard('lines', '—', 'потрібен електрощиток');
+    out.innerHTML = '<p class="calc-empty">Додайте електрощиток і з\'єднайте його проводами типу «Живлення» зі споживачами.</p>';
+    return;
+  }
+  if (!lines.length) {
+    setCard('lines', '0 ліній', 'від щитка немає проводів «Живлення»');
+    out.innerHTML = '<p class="calc-empty">Від щитка не відходить жоден провід типу «Живлення». Лінією вважається провід від щитка та все, що за ним живиться.</p>';
+    return;
+  }
+
+  const rows = lines.map((line) => (
+    `<tr><td>${line.number}</td><td>${esc(line.title)}</td><td>${Math.round(line.calcPower)}</td>` +
+    `<td>${fixed(line.current)}</td><td>${line.breaker ?? '—'}</td><td>${line.rcd ? '30 мА' : '—'}</td>` +
+    `<td>${line.minSection ?? '—'}${chosenSections(line)}</td><td>${fixed(line.length, 2)}</td>` +
+    `<td class="${line.worst && line.worst.percent > line.worst.limit ? 'line-bad' : ''}">${line.worst ? `${fixed(line.worst.percent, 2)} / ${line.worst.limit}` : '—'}</td>` +
+    `<td>${lineStatusCell(line)}</td></tr>`
+  )).join('');
+
+  let html =
+    `<div class="line-table-wrap"><table class="line-table"><thead><tr><th>№</th><th>Лінія</th><th>P, Вт</th><th>I, А</th>` +
+    `<th>Автомат, А</th><th>ПЗВ</th><th>Переріз, мм²</th><th>L, м</th><th>ΔU / межа, %</th><th>Стан</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table></div>`;
+  html += calcRow('Сумарна розрахункова потужність', `${fixed(totals.calcPower / 1000, 2)} кВт`, true);
+  html += calcRow('Сумарний струм (однофазне живлення)', `${fixed(totals.current)} А`);
+  if (totals.power !== totals.calcPower) html += calcRow('Підключена потужність без коефіцієнта попиту', `${fixed(totals.power / 1000, 2)} кВт`);
+  if (totals.threePhase) {
+    html += `<p class="calc-note line-bad">Розрахункова потужність перевищує ${SINGLE_PHASE_LIMIT_W / 1000} кВт: за п. 6.1.11 ДБН В.2.5-23:2025 ввід у житло такої потужності слід виконувати трифазним.</p>`;
+  }
+  html += lines.map((line) => lineDetails(line, result.params.voltage)).join('');
+  if (result.unassigned.length) {
+    html += `<p class="calc-note line-bad">Проводів «Живлення» поза лініями від щитка: ${result.unassigned.length}. Вони не враховані в розрахунку.</p>`;
+  }
+  result.warnings.forEach((w) => { html += `<p class="calc-note line-bad">${esc(w)}</p>`; });
+  html +=
+    `<p class="calc-note">Автомат вибирається за струмом лінії, переріз за допустимим струмом мідного кабелю з ПВХ-ізоляцією ` +
+    `(ПУЕ:2006, табл. 1.3.4, у трубі), зменшеним у ${fixed(1 / GROUPING, 2)} раза на групове прокладання кількох ліній (припущення). ` +
+    `Мінімум для групових ліній 1,5 мм², для лінії від 32 А (електроплита) 6 мм² (ДБН В.2.5-23:2025, табл. 8.1, п. 7.23). ` +
+    `Падіння напруги ΔU = 2·ρ·L·P/(U·S) за довжиною проводу за маршрутом, ρ = 0,0202 Ом·мм²/м (мідь, +65 °C); межі ${DROP_LIMIT.light} % для освітлення ` +
+    `та ${DROP_LIMIT.other} % для решти (п. 5.11), тут від щитка, а не від ввідного пристрою. ПЗВ 30 мА рекомендовано для ліній із розетками (п. 7.24). ` +
+    `Розрахунок орієнтовний і не замінює проєкт електроустановки.</p>`;
+  out.innerHTML = html;
+
+  const problems = lines.filter((l) => l.status === 'bad').length;
+  setCard('lines', plural(lines.length, 'лінія', 'лінії', 'ліній'),
+    `${fixed(totals.calcPower / 1000, 1)} кВт · ${problems ? `потребують уваги: ${problems}` : 'усі в нормі'}`);
+}
+
 // Recompute calculations when the calc tab is opened or its inputs change.
 const calcTabBtn = document.querySelector('.tab-btn[data-tab="calc"]');
 if (calcTabBtn) calcTabBtn.addEventListener('click', renderCalculations);
@@ -1889,7 +2047,7 @@ function onCalcInput() {
   if (state.showDrywall) buildScene(); // sheet size / surface affects the overlay
 }
 ['calcGkStene', 'calcGkCeiling', 'gkSheetW', 'gkSheetH', 'gkWaste',
-  'railStep', 'railStock', 'wireSlack',
+  'railStep', 'railStock', 'wireSlack', 'lineVoltage', 'lineCos', 'lineDemand',
   'plinthFloor', 'plinthCeiling', 'plinthPiece', 'plinthWaste'].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
@@ -2348,7 +2506,22 @@ function readElemForm() {
     data.w = w;
     data.h = h;
   }
+  if ((elementTypes[type] || {}).power !== undefined) {
+    const power = parseFloat(els.elemPower.value);
+    if (!isFinite(power) || power < 0 || power > MAX_POWER) {
+      els.elemError.textContent = 'Введіть коректну потужність у ватах.';
+      return null;
+    }
+    data.power = power;
+  }
   return data;
+}
+
+// The power field is shown for consumers and filled with the element's value or the typical one.
+function syncElemPowerRow(el) {
+  const typical = (elementTypes[el ? el.type : els.elemType.value] || {}).power;
+  els.elemPowerRow.hidden = typical === undefined;
+  if (typical !== undefined) els.elemPower.value = el ? elementPower(el) : typical;
 }
 
 // Show the size inputs only for panels; seed defaults from the element or type.
@@ -2374,6 +2547,7 @@ function startElemEdit(id) {
   els.elemOffset.value = el.offset;
   els.elemElevation.value = el.elevation;
   syncElemSizeRow(el);
+  syncElemPowerRow(el);
   els.elemFormTitle.textContent = elemLabel(el);
   els.addElemBtn.textContent = 'Готово';
   els.cancelElemBtn.hidden = false;
@@ -2390,6 +2564,7 @@ function endElemEdit() {
   els.cancelElemBtn.hidden = true;
   els.elemError.textContent = '';
   syncElemSizeRow(null);
+  syncElemPowerRow(null);
   renderElemList();
 }
 
@@ -2418,7 +2593,7 @@ els.addElemBtn.addEventListener('click', () => {
   if (!data) return;
   if (editingElemId) {
     const el = state.elements.find((e) => e.id === editingElemId);
-    if (el) { delete el.w; delete el.h; Object.assign(el, data); }
+    if (el) { delete el.w; delete el.h; delete el.power; Object.assign(el, data); }
   } else {
     pushHistory();
     state.elements.push({ id: 'e-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...data });
@@ -2441,7 +2616,7 @@ function liveElemUpdate() {
   } else {
     if (!isDraftElem) recordEdit();
     const el = state.elements.find((e) => e.id === editingElemId);
-    if (el) { delete el.w; delete el.h; Object.assign(el, data); }
+    if (el) { delete el.w; delete el.h; delete el.power; Object.assign(el, data); }
   }
   buildScene();
   renderElemList();
@@ -2452,9 +2627,11 @@ function liveElemUpdate() {
 els.elemType.addEventListener('change', () => {
   const el = editingElemId ? state.elements.find((e) => e.id === editingElemId) : null;
   syncElemSizeRow(el);
+  // A new type starts from its own typical power.
+  syncElemPowerRow(el && el.type === els.elemType.value ? el : null);
 });
 
-['elemType', 'elemWall', 'elemSide', 'elemWidth', 'elemHeight', 'elemOffset', 'elemElevation']
+['elemType', 'elemWall', 'elemSide', 'elemWidth', 'elemHeight', 'elemOffset', 'elemElevation', 'elemPower']
   .forEach((id) => {
     els[id].addEventListener('input', liveElemUpdate);
     els[id].addEventListener('change', liveElemUpdate);
@@ -2504,7 +2681,8 @@ function renderElemList() {
     const roomLabel = state.rooms.length > 1 ? `${roomOf(el).name} · ` : '';
     info.innerHTML =
       `<strong>${roomLabel}${elemLabel(el)} — ${wallNames[el.wall]}</strong><br>` +
-      `зсув ${el.offset} м (${sideLabel}) · висота ${el.elevation} м${sizeLabel}`;
+      `зсув ${el.offset} м (${sideLabel}) · висота ${el.elevation} м${sizeLabel}${
+        elementPower(el) === null ? '' : ` · ${elementPower(el)} Вт`}`;
 
     const actions = document.createElement('span');
     actions.className = 'actions';
@@ -2663,6 +2841,11 @@ function readLightForm() {
   const edited = editingLightId ? state.lights.find((l) => l.id === editingLightId) : null;
   setRoomCtx(edited ? roomOf(edited) : activeRoom());
   const room = cur().id;
+  const power = parseFloat(els.lightPower.value);
+  if (!isFinite(power) || power < 0 || power > MAX_POWER) {
+    els.lightError.textContent = 'Введіть коректну потужність у ватах.';
+    return null;
+  }
   if (els.lightMount.value === 'wall') {
     const wall = els.lightWall.value;
     const side = els.lightSide.value === 'right' ? 'right' : 'left';
@@ -2676,7 +2859,7 @@ function readLightForm() {
       els.lightError.textContent = 'Значення виходять за межі стіни.';
       return null;
     }
-    return { mount: 'wall', wall, side, offset, elevation, room };
+    return { mount: 'wall', wall, side, offset, elevation, room, power };
   }
   const x = parseFloat(els.lightX.value);
   const z = parseFloat(els.lightZ.value);
@@ -2689,12 +2872,12 @@ function readLightForm() {
       `Координати виходять за межі кімнати (${round2(cur().width)}×${round2(cur().length)} м).`;
     return null;
   }
-  return { mount: 'ceiling', x, z, room };
+  return { mount: 'ceiling', x, z, room, power };
 }
 
 // Replace a light's fields, dropping those of the other mount type.
 function assignLight(light, data) {
-  ['x', 'z', 'wall', 'side', 'offset', 'elevation'].forEach((key) => delete light[key]);
+  ['x', 'z', 'wall', 'side', 'offset', 'elevation', 'power'].forEach((key) => delete light[key]);
   Object.assign(light, data);
 }
 
@@ -2711,6 +2894,7 @@ function startLightEdit(id) {
   editingLightId = id;
   snapLight = { ...light };
   els.lightMount.value = light.mount;
+  els.lightPower.value = lightPowerOf(light);
   if (light.mount === 'wall') {
     els.lightWall.value = light.wall;
     els.lightSide.value = light.side || 'left';
@@ -2760,7 +2944,7 @@ els.cancelLightBtn.addEventListener('click', () => {
 });
 
 // Live changes while an existing light is selected.
-['lightMount', 'lightWall', 'lightSide', 'lightOffset', 'lightElevation', 'lightX', 'lightZ'].forEach((id) => {
+['lightMount', 'lightWall', 'lightSide', 'lightOffset', 'lightElevation', 'lightX', 'lightZ', 'lightPower'].forEach((id) => {
   const apply = () => {
     if (!editingLightId) return;
     const data = readLightForm();
@@ -2796,8 +2980,8 @@ function renderLightList() {
     const info = document.createElement('span');
     info.className = 'door-info';
     info.innerHTML = light.mount === 'wall'
-      ? `<strong>Світильник — ${wallNames[light.wall]}</strong><br>зсув ${round2(light.offset)} м · висота ${round2(light.elevation)} м`
-      : `<strong>Світильник — стеля</strong><br>X ${round2(light.x)} м · Z ${round2(light.z)} м`;
+      ? `<strong>Світильник — ${wallNames[light.wall]}</strong><br>зсув ${round2(light.offset)} м · висота ${round2(light.elevation)} м · ${lightPowerOf(light)} Вт`
+      : `<strong>Світильник — стеля</strong><br>X ${round2(light.x)} м · Z ${round2(light.z)} м · ${lightPowerOf(light)} Вт`;
     const actions = document.createElement('span');
     actions.className = 'actions';
     if (light.id === editingLightId) li.className = 'editing';
@@ -3086,16 +3270,18 @@ function serializeState() {
       offset: e.offset,
       elevation: e.elevation,
       ...(e.type === 'panel' && isFinite(e.w) ? { w: e.w, h: e.h } : {}),
+      ...(elementPower(e) !== null && isFinite(e.power) ? { power: e.power } : {}),
     })),
     wires: state.wires.map((wr) => ({
       from: wr.from, to: wr.to, ceiling: !!wr.ceiling,
       cable: wr.cable || 'power', cores: wr.cores || 1, diam: wr.diam || 1, lane: wr.lane || 0,
+      section: wr.section || null,
       points: Array.isArray(wr.points)
         ? wr.points.map((p) => (p.node ? { node: p.node } : { x: p.x, y: p.y, z: p.z })) : [],
     })),
     lights: state.lights.map((lt) => (lt.mount === 'wall'
-      ? { id: lt.id, mount: 'wall', room: roomOf(lt).id, wall: lt.wall, side: lt.side || 'left', offset: lt.offset, elevation: lt.elevation }
-      : { id: lt.id, mount: 'ceiling', room: roomOf(lt).id, x: lt.x, z: lt.z })),
+      ? { id: lt.id, mount: 'wall', room: roomOf(lt).id, wall: lt.wall, side: lt.side || 'left', offset: lt.offset, elevation: lt.elevation, ...(isFinite(lt.power) ? { power: lt.power } : {}) }
+      : { id: lt.id, mount: 'ceiling', room: roomOf(lt).id, x: lt.x, z: lt.z, ...(isFinite(lt.power) ? { power: lt.power } : {}) })),
     wallObjects: state.wallObjects.map((o) => ({
       type: o.type, room: roomOf(o).id, wall: o.wall, side: o.side || 'left',
       offset: o.offset, elevation: o.elevation, width: o.width, height: o.height,
@@ -3354,6 +3540,7 @@ function applyImported(data, opts = {}) {
       const h = parseFloat(e.h);
       if (isFinite(w) && w > 0 && isFinite(h) && h > 0) { rec.w = w; rec.h = h; }
     }
+    if (elementTypes[e.type].power !== undefined) Object.assign(rec, importedPower(e.power));
     state.elements.push(rec);
   });
 
@@ -3377,6 +3564,7 @@ function applyImported(data, opts = {}) {
         cores: Math.max(1, Math.round(parseFloat(wr.cores) || 1)),
         diam: Math.max(0.1, parseFloat(wr.diam) || 1),
         lane: Math.max(0, Math.round(parseFloat(wr.lane) || 0)),
+        section: SECTIONS.includes(Number(wr.section)) ? Number(wr.section) : null,
         points,
       });
     }
@@ -3392,12 +3580,12 @@ function applyImported(data, opts = {}) {
       const offset = parseFloat(lt.offset);
       const elevation = parseFloat(lt.elevation);
       if (![offset, elevation].every(isFinite) || offset < 0 || elevation < 0) return;
-      state.lights.push({ id, mount: 'wall', room: roomIdOr(lt.room), wall: lt.wall, side: lt.side === 'right' ? 'right' : 'left', offset, elevation });
+      state.lights.push({ id, mount: 'wall', room: roomIdOr(lt.room), wall: lt.wall, side: lt.side === 'right' ? 'right' : 'left', offset, elevation, ...importedPower(lt.power) });
     } else {
       const x = parseFloat(lt.x);
       const z = parseFloat(lt.z);
       if (!isFinite(x) || !isFinite(z) || x < 0 || z < 0) return;
-      state.lights.push({ id, mount: 'ceiling', room: roomIdOr(lt.room), x, z });
+      state.lights.push({ id, mount: 'ceiling', room: roomIdOr(lt.room), x, z, ...importedPower(lt.power) });
     }
   });
 
@@ -3854,6 +4042,8 @@ function syncWirePane() {
   if (document.activeElement !== els.selWireCores) els.selWireCores.value = wire.cores || 1;
   if (document.activeElement !== els.selWireDiam) els.selWireDiam.value = round2(wire.diam || 1);
   els.selWireCeiling.checked = !!wire.ceiling;
+  els.selWireSectionField.hidden = (wire.cable || 'power') !== 'power';
+  els.selWireSection.value = wire.section ? String(wire.section) : '';
   els.selWireLength.textContent = `${wireLength(wire).toFixed(2)} м`;
 }
 
@@ -3869,6 +4059,9 @@ function updateSelectedWire(change) {
 
 els.selWireCable.addEventListener('change', () => updateSelectedWire({ cable: els.selWireCable.value }));
 els.selWireCeiling.addEventListener('change', () => updateSelectedWire({ ceiling: els.selWireCeiling.checked }));
+els.selWireSection.addEventListener('change', () => {
+  updateSelectedWire({ section: els.selWireSection.value ? Number(els.selWireSection.value) : null });
+});
 els.selWireCores.addEventListener('input', () => {
   const cores = Math.round(parseFloat(els.selWireCores.value));
   if (cores >= 1) updateSelectedWire({ cores });
@@ -3978,8 +4171,10 @@ function openAddForm(kind, type) {
     els.elemType.value = type;
     els.elemElevation.value = defaultElevation(type, activeRoom());
     syncElemSizeRow(null);
+    syncElemPowerRow(null);
   } else if (kind === 'light') {
     els.lightMount.value = type;
+    els.lightPower.value = DEFAULT_LIGHT_POWER;
     updateLightFormVisibility();
   } else {
     els.objType.value = type;
