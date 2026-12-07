@@ -43,6 +43,8 @@ export function initHome(app) {
     noteText: byId('homeNoteText'),
     noteLoginBtn: byId('homeLoginBtn'),
     grid: byId('projectGrid'),
+    templates: byId('templates'),
+    templateGrid: byId('templateGrid'),
     dialog: byId('authDialog'),
     form: byId('authForm'),
     title: byId('authTitle'),
@@ -57,6 +59,7 @@ export function initHome(app) {
   let user = null;
   let serverOnline = true;
   let projects = [];
+  let templates = [];
   // The open project: { id, owner, name, savedJson }; id is null until it is stored on the server.
   let current = null;
   let session = 0; // grows whenever another project replaces the open one
@@ -185,6 +188,29 @@ export function initHome(app) {
     await adoptOpenProject(fileName.replace(/\.json$/i, '').slice(0, 100) || 'Імпортований проєкт');
   }
 
+  // A template is opened as a new project of its own; the template itself never changes.
+  function templateProjectName(base) {
+    const names = new Set(projects.map((p) => p.name));
+    let name = base;
+    for (let n = 2; names.has(name); n += 1) name = `${base} (${n})`;
+    return name.slice(0, 100);
+  }
+
+  async function useTemplate(template) {
+    if (!(await canLeave())) return;
+    const { template: loaded } = await api.getTemplate(template.id);
+    session += 1;
+    setCurrent(null);
+    try {
+      app.openData(loaded.data, null);
+    } catch (err) {
+      app.close();
+      throw new Error(`Не вдалося відкрити шаблон: ${err.message}`);
+    }
+    app.message(`Шаблон «${template.name}» відкрито як новий проєкт.`, true);
+    await adoptOpenProject(templateProjectName(template.name));
+  }
+
   async function openProject(id) {
     if (current?.id === id) {
       app.showEditor();
@@ -256,6 +282,28 @@ export function initHome(app) {
 
     item.append(open, actions);
     return item;
+  }
+
+  function templateCard(template) {
+    const item = el('article', 'template-card');
+    const open = el('button', 'template-open');
+    open.type = 'button';
+    const info = el('span', 'project-info');
+    info.append(
+      el('strong', '', template.name),
+      el('span', '', `${count(template.rooms.length, 'кімната', 'кімнати', 'кімнат')} · ${
+        count(template.elementCount, 'елемент', 'елементи', 'елементів')}`),
+      el('span', 'template-use', 'Використати як новий проєкт'),
+    );
+    open.append(planThumbnail(template.rooms), info);
+    open.addEventListener('click', () => exclusive(() => useTemplate(template)));
+    item.append(open);
+    return item;
+  }
+
+  function renderTemplates() {
+    ui.templates.hidden = !templates.length;
+    ui.templateGrid.replaceChildren(...templates.map(templateCard));
   }
 
   function render() {
@@ -435,6 +483,10 @@ export function initHome(app) {
   api.me()
     .then(({ user: account }) => { user = account; return refreshList(); })
     .catch(() => { serverOnline = false; render(); });
+  // Templates need no account, so they load independently of the sign-in state.
+  api.listTemplates()
+    .then((data) => { templates = data.templates; renderTemplates(); })
+    .catch(() => { templates = []; renderTemplates(); });
 
   return {
     // Ctrl+S: returns false when the project isn't stored on the server.
