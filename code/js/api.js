@@ -35,4 +35,6 @@ export const api = {
   createProject: (name, data) => request('POST', '/api/projects', { name, data }),
   updateProject: (id, changes) => request('PUT', projectUrl(id), changes),
   deleteProject: (id) => request('DELETE', projectUrl(id)),
+  listTemplates: () => request('GET', '/api/templates'),
+  getTemplate: (id) => request('GET', `/api/templates/${encodeURIComponent(id)}`),
 };

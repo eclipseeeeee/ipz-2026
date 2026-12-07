@@ -1,6 +1,7 @@
 import express from 'express';
 import { createAuth } from './auth.js';
 import { createProjectsRouter } from './projects.js';
+import { createTemplatesRouter } from './templates.js';
 
 // Rejects state-changing requests coming from another origin (including other localhost ports).
 function sameOriginOnly(req, res, next) {
@@ -10,7 +11,7 @@ function sameOriginOnly(req, res, next) {
   res.status(403).json({ error: 'Запит з іншого джерела відхилено' });
 }
 
-export function createApp(db, { staticDir, trustProxy = false } = {}) {
+export function createApp(db, { staticDir, templatesDir, trustProxy = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Behind a reverse proxy (TRUST_PROXY=1) req.ip and req.secure come from its headers.
@@ -31,6 +32,7 @@ export function createApp(db, { staticDir, trustProxy = false } = {}) {
   });
   app.use('/api/auth', auth.router);
   app.use('/api/projects', createProjectsRouter(db, auth.requireUser));
+  app.use('/api/templates', createTemplatesRouter(templatesDir));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Не знайдено' }));
 
   if (staticDir) {

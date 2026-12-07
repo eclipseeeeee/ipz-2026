@@ -3,7 +3,7 @@ import express from 'express';
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
-const isProjectData = (data) => isObject(data) && isObject(data.room) && Array.isArray(data.doors);
+export const isProjectData = (data) => isObject(data) && isObject(data.room) && Array.isArray(data.doors);
 
 function cleanName(name) {
   const text = typeof name === 'string' ? name.trim() : '';
@@ -11,7 +11,7 @@ function cleanName(name) {
 }
 
 // What the project list needs to draw a card, without sending the whole project.
-function summarize(data) {
+export function summarize(data) {
   const rooms = (Array.isArray(data.rooms) ? data.rooms : [])
     .slice(0, 100)
     .map((room) => ({

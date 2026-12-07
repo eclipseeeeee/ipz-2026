@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.js';
 import { openDatabase } from '../src/db.js';
 
 const db = openDatabase(':memory:');
+const templatesDir = mkdtempSync(join(tmpdir(), 'room3d-templates-'));
 let server;
 let base;
 
 before(async () => {
-  server = createApp(db).listen(0, '127.0.0.1');
+  writeFileSync(join(templatesDir, 'Квартира.json'), JSON.stringify({
+    app: 'room-3d', version: 2, room: {}, doors: [],
+    rooms: [{ x: 0, z: 0, width: 5, length: 4 }], elements: [{ id: 'e-1' }],
+  }));
+  writeFileSync(join(templatesDir, 'Зламаний.json'), '{ not json');
+  writeFileSync(join(templatesDir, 'Не проєкт.json'), JSON.stringify({ hello: 'world' }));
+  writeFileSync(join(templatesDir, 'нотатки.txt'), 'ignored');
+  server = createApp(db, { templatesDir }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -141,4 +152,26 @@ test('anonymous and cross-origin requests are rejected', async () => {
     headers: { Origin: 'http://evil.example' },
   });
   assert.equal(res.status, 403);
+});
+
+test('templates are public and only valid project files are offered', async () => {
+  const list = await call('GET', '/api/templates');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.templates, [
+    { id: 'Квартира', name: 'Квартира', rooms: [{ x: 0, z: 0, width: 5, length: 4 }], elementCount: 1 },
+  ]);
+
+  const one = await call('GET', `/api/templates/${encodeURIComponent('Квартира')}`);
+  assert.equal(one.status, 200);
+  assert.equal(one.body.template.name, 'Квартира');
+  assert.equal(one.body.template.data.rooms.length, 1);
+});
+
+test('unknown templates and path tricks give 404', async () => {
+  for (const id of ['Зламаний', 'nothing', '..%2F..%2Fpackage', '%2e%2e%2fsrc%2Fapp']) {
+    assert.equal((await call('GET', `/api/templates/${id}`)).status, 404, id);
+  }
+  // Templates are read-only.
+  const res = await call('POST', '/api/templates', { body: { name: 'x' } });
+  assert.equal(res.status, 404);
 });

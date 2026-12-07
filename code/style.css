@@ -277,13 +277,25 @@ body {
 }
 #homeNote p { margin: 0; max-width: 460px; line-height: 1.6; }
 
-#projectGrid {
+#templates {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+#templates[hidden] { display: none; }
+.section-head h2 { margin: 0 0 6px; font-size: 22px; color: var(--text-strong); }
+.section-head p { margin: 0; font-size: 14px; }
+
+#projectGrid,
+#templateGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 20px;
 }
 
-.project-card {
+.project-card,
+.template-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -291,9 +303,11 @@ body {
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-.project-card:hover { border-color: var(--accent); }
+.project-card:hover,
+.template-card:hover { border-color: var(--accent); }
 
-.project-open {
+.project-open,
+.template-open {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -303,8 +317,10 @@ body {
   border: none;
   border-radius: 0;
 }
-.project-open:hover { background: rgba(255, 255, 255, 0.03); }
-.project-open:focus-visible { outline-offset: -2px; }
+.project-open:hover,
+.template-open:hover { background: rgba(255, 255, 255, 0.03); }
+.project-open:focus-visible,
+.template-open:focus-visible { outline-offset: -2px; }
 
 .plan-thumb {
   width: 100%;
@@ -324,6 +340,8 @@ body {
 }
 .project-info strong { font-size: 16px; overflow-wrap: anywhere; }
 .project-info span { font-size: 13px; font-weight: 400; color: var(--text-soft); }
+
+.template-use { color: var(--accent) !important; }
 
 .project-actions {
   display: flex;
