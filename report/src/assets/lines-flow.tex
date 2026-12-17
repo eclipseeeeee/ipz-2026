@@ -1,0 +1,30 @@
+% Схема алгоритму розрахунку ліній.
+% Фрагмент вбудовується в звіт командою \settikz; окремо не компілюється.
+\tikzset{
+    blk/.style={draw, thick, rounded corners=2pt, align=center, font=\footnotesize, text width=6.4cm, minimum height=0.95cm, fill=black!3},
+    dec/.style={draw, thick, diamond, aspect=2.8, align=center, font=\scriptsize, inner sep=0pt, text width=3.6cm, fill=black!8},
+    term/.style={draw, thick, rounded corners=8pt, align=center, font=\footnotesize, minimum width=3cm, minimum height=0.8cm, fill=black!10},
+    ar/.style={semithick, -{Latex[length=2.2mm]}},
+    lb/.style={font=\scriptsize, fill=white, inner sep=1pt}
+}
+\begin{tikzpicture}[node distance=0.65cm]
+\node[term] (s) {Початок: вузли, проводи «Живлення», параметри};
+\node[blk, below=of s] (a) {Для кожного щитка та кожного проводу, що з нього виходить, почати нову лінію};
+\node[dec, below=of a] (d1) {Кінцевий вузол уже належить іншій лінії?};
+\node[blk, below=of d1] (b) {Обійти гілку пошуком вшир: вузли та проводи утворюють дерево лінії};
+\node[blk, below=of b] (c) {Потужність піддерева кожного вузла (від листків до кореня)};
+\node[blk, below=of c] (d) {$P=k\sum P_i$, $I=P/(U\cos\varphi)$; автомат $I_n\ge I$; переріз $S$ за $I_n$};
+\node[blk, below=of d] (e) {Падіння напруги вздовж шляху від щитка до кожного споживача; порівняння з межею};
+\node[term, below=of e] (t) {Кінець: таблиця ліній зі станом, попередження};
+\node[blk, right=1.8cm of d1, text width=4.2cm] (w) {Попередження; провід не враховано};
+
+\draw[ar] (s)--(a);
+\draw[ar] (a)--(d1);
+\draw[ar] (d1)--node[lb,right]{ні}(b);
+\draw[ar] (b)--(c);
+\draw[ar] (c)--(d);
+\draw[ar] (d)--(e);
+\draw[ar] (e)--(t);
+\draw[ar] (d1.east)--node[lb,above]{так}(w.west);
+\draw[ar] (w.south) |- (t.east);
+\end{tikzpicture}

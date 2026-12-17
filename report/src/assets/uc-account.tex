@@ -17,33 +17,34 @@
     }
 }
 \begin{tikzpicture}[x=1cm, y=1cm]
-\draw[boundary] (3.3,0.6) rectangle (13.4,-13.6);
+\draw[boundary] (3.3,0.6) rectangle (13.4,-14.5);
 \node[font=\small\bfseries] at (8.35,0.1) {Вебзастосунок «Кімната 3D»};
 
-\node[uc] (new)   at (7.0,-1.0)  {Створити новий проєкт};
-\node[uc] (imp)   at (7.0,-2.35) {Імпортувати проєкт із файлу};
-\node[uc] (file)  at (7.0,-3.7)  {Зберегти проєкт у файл};
-\node[uc] (reg)   at (7.0,-5.05) {Зареєструватися};
-\node[uc] (log)   at (7.0,-6.4)  {Увійти};
-\node[uc] (list)  at (7.0,-7.75) {Переглянути «Мої проєкти»};
-\node[uc] (open)  at (7.0,-9.1)  {Відкрити проєкт};
-\node[uc] (ren)   at (7.0,-10.45){Перейменувати / видалити};
-\node[uc] (out)   at (7.0,-11.8) {Вийти з облікового запису};
-\node[uc, minimum width=2.9cm] (auto) at (11.65,-11.3) {Автозбереження\\проєкту};
-\node[uc, minimum width=4.2cm] (reset) at (10.5,-12.95) {Відновити пароль};
+\node[uc] (tpl)   at (7.0,-1.0)   {Скористатися шаблоном};
+\node[uc] (new)   at (7.0,-2.25)  {Створити новий проєкт};
+\node[uc] (imp)   at (7.0,-3.5)   {Імпортувати проєкт із файлу};
+\node[uc] (file)  at (7.0,-4.75)  {Зберегти проєкт у файл};
+\node[uc] (reg)   at (7.0,-6.0)   {Зареєструватися};
+\node[uc] (log)   at (7.0,-7.25)  {Увійти};
+\node[uc] (list)  at (7.0,-8.5)   {Переглянути «Мої проєкти»};
+\node[uc] (open)  at (7.0,-9.75)  {Відкрити проєкт};
+\node[uc] (ren)   at (7.0,-11.0)  {Перейменувати / видалити};
+\node[uc] (out)   at (7.0,-12.25) {Вийти з облікового запису};
+\node[uc, minimum width=2.9cm] (auto) at (11.65,-11.55) {Автозбереження\\проєкту};
+\node[uc, minimum width=4.2cm] (reset) at (10.5,-13.6) {Відновити пароль};
 
 \draw[dep] (auto.north) -- (open.east) node[stereo, pos=0.55] {«extend»};
 
 \pic at (1.2,-1.6) {actor};
 \node[alabel] at (1.2,-3.25) {Гість};
-\pic at (1.2,-8.2) {actor};
-\node[alabel] at (1.2,-9.95) {Зареєстрований\\користувач};
-\draw[gen] (1.2,-7.95) -- (1.2,-3.6);
+\pic at (1.2,-8.7) {actor};
+\node[alabel] at (1.2,-10.45) {Зареєстрований\\користувач};
+\draw[gen] (1.2,-8.45) -- (1.2,-3.6);
 
-\foreach \n in {new,imp,file,reg,log} \draw[assoc] (1.65,-2.1) -- (\n.west);
-\foreach \n in {list,open,ren,out} \draw[assoc] (1.65,-8.7) -- (\n.west);
+\foreach \n in {tpl,new,imp,file,reg,log} \draw[assoc] (1.65,-2.1) -- (\n.west);
+\foreach \n in {list,open,ren,out} \draw[assoc] (1.65,-9.2) -- (\n.west);
 
-\pic at (15.2,-11.95) {actor};
-\node[alabel] at (15.2,-13.6) {Адміністратор\\сервера};
-\draw[assoc] (14.75,-12.6) -- (reset.east);
+\pic at (15.2,-12.9) {actor};
+\node[alabel] at (15.2,-14.55) {Адміністратор\\сервера};
+\draw[assoc] (14.75,-13.5) -- (reset.east);
 \end{tikzpicture}

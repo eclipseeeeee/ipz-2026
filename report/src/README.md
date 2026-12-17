@@ -23,14 +23,17 @@ xelatex main.tex
 | Файл | Вміст |
 | --- | --- |
 | `main.tex` | Порядок підключення частин роботи |
-| `preamble/thesis.tex` | Титульна сторінка, лічильники реферату, посилання на джерела, додатки |
+| `preamble/titlepage.tex` | Макроси титулки, рецензії та завдання (шаблон кафедри nuwm-lab/latex-template, гілка `example/qualification-work`) |
+| `preamble/thesis.tex` | Лічильники реферату, посилання на джерела, додатки |
 | `preamble/` (решта) | Пакети, сторінка, заголовки, рисунки, зміст |
-| `sections/00_abstract.tex` | Реферат |
+| `sections/00_title.tex`, `00_review.tex`, `00_task.tex` | Дані титульної сторінки, бланк рецензії, завдання на роботу |
+| `sections/00_abstract.tex`, `00_abstract_en.tex` | Реферат та Abstract (анотації українською й англійською) |
 | `sections/00_abbreviations.tex` | Перелік умовних позначень |
 | `sections/01_intro.tex` | Вступ |
-| `sections/02_analysis.tex` | Розділ 1: актуальність, норми, аналоги, вимоги |
-| `sections/03_design.tex` | Розділ 2: технології, прецеденти, архітектура, БД, алгоритми |
-| `sections/04_implementation.tex` | Розділ 3: реалізація, інтерфейс, приклади, тестування |
+| `sections/02_analysis.tex` | Розділ I: актуальність, норми, аналоги, вимоги |
+| `sections/03_design.tex` | Розділ II: технології, прецеденти, архітектура, БД, алгоритми |
+| `sections/04_implementation.tex` | Розділ III: реалізація, інтерфейс, приклади |
+| `sections/04b_testing.tex` | Розділ IV: тестування, незалежний перерахунок, продуктивність, розгортання |
 | `sections/05_conclusions.tex` | Висновки |
 | `sections/06_references.tex` | Список використаних джерел |
 | `sections/07_appendices.tex` | Додатки А–Г: фрагменти коду |
@@ -39,9 +42,8 @@ xelatex main.tex
 
 ## Що заповнити перед захистом
 
-- Титульна сторінка: підпис, прізвище та ініціали завідувача кафедри, дата допуску.
-- Науковий ступінь, вчене звання та посада керівника (`preamble/thesis.tex`, рядок «Керівник»).
-- Підписи виконавця та керівника.
+- Завдання: номер і дата наказу, строк подання (`sections/00_task.tex`); рецензент і дата (`00_title.tex`, `00_review.tex`).
+- Титульна сторінка: підписи та дата допуску; науковий консультант і в. о. завідувача (`sections/00_title.tex`).
 
 ## Як додавати вміст
 
@@ -49,7 +51,7 @@ xelatex main.tex
 - Таблиця: обрамити `\tablestart ... \tableend` (інакше вона не врахується в рефераті).
 - Джерело: додати в `06_references.tex` з `\bibkey{ключ}` і посилатися `\ct{ключ}`.
 
-## Відтворення даних із розділу 3
+## Відтворення даних із розділів III і IV
 
 Команди виконуються з каталогу `report/src/assets`. Потрібні залежності сервера
 (`npm install` у `server/`).
@@ -57,13 +59,14 @@ xelatex main.tex
 | Команда | Що перевіряє |
 | --- | --- |
 | `python verify_calc.py` | незалежний перерахунок показників контрольної сцени |
+| `python verify_lines.py` | незалежний перерахунок ліній (потрібен `example-metrics.json` із `make_screenshots.mjs`) |
 | `node measure_drywall.mjs` | режими розкрою та час розрахунку |
 | `node measure_api.mjs` | час відповіді сервера |
 | `node make_screenshots.mjs` | знімки інтерфейсу та показники прикладів |
-| `node tests/start-page.mjs` (а також `editor`, `wall-plan`, `wiring`, `calculations`, `examples`) | сценарні тести інтерфейсу |
+| `node tests/start-page.mjs` (а також `editor`, `wall-plan`, `wiring`, `calculations`, `templates`, `lines`, `examples`) | сценарні тести інтерфейсу |
+| `node make_appendices.mjs` | перегенерація `sections/07_appendices.tex` із поточного коду |
 
 Знімки та сценарні тести потребують Windows із Microsoft Edge та інтернету.
 Тести сервера: `npm test` у каталозі `server/`.
 
-Додатки містять копії фрагментів коду на момент написання роботи; після змін у коді
-їх потрібно оновити вручну.
+Додатки містять копії фрагментів коду; після змін у коді їх оновлює `node make_appendices.mjs`.

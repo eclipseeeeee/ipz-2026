@@ -82,6 +82,9 @@ try {
   await send('Page.navigate', { url: 'http://localhost:3120' });
   await sleep(4500);
   await shot('start-guest');
+  await viewport(1280, 1180);
+  await shot('start-templates');
+  await viewport(1280, 800);
   await click('#homeLoginBtn');
   await click('#authToggle');
   await js(`document.querySelector('#authEmail').value = 'user@example.com'; document.querySelector('#authPassword').value = 'password123';`);
@@ -106,9 +109,12 @@ try {
     await click('.tab-btn[data-tab="calc"]');
     await sleep(600);
     const cards = await js(`Object.fromEntries([...document.querySelectorAll('[data-card]')].map((c) => [c.dataset.card, c.querySelector('.calc-card-value').textContent]))`);
+    await click('[data-card="lines"]');
+    const linesNote = await js(`document.querySelector('[data-card="lines"] .calc-card-note').textContent`);
+    const lineRows = await js(`[...document.querySelectorAll('#lineResults .line-table-wrap tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent))`);
     const path = name === 'demo-project' ? files[0] : `${repo}/examples/${name}.json`;
     const data = JSON.parse(readFileSync(path, 'utf8'));
-    metrics.push({ name, rooms: data.rooms.length, doors: data.doors.length, elements: data.elements.length, lights: data.lights.length, wireCount: data.wires.length, ...cards });
+    metrics.push({ name, rooms: data.rooms.length, doors: data.doors.length, elements: data.elements.length, lights: data.lights.length, wireCount: data.wires.length, ...cards, linesNote, lineRows });
   }
   writeFileSync(join(import.meta.dirname, 'example-metrics.json'), `${JSON.stringify(metrics, null, 2)}\n`);
   console.log(JSON.stringify(metrics));
@@ -156,7 +162,7 @@ try {
 
   // Розрахунки та розкладка на моделі — на контрольній сцені.
   await openProject('demo-project');
-  for (const card of ['areas', 'board', 'cut', 'rails', 'plinth', 'wires']) {
+  for (const card of ['areas', 'board', 'cut', 'rails', 'plinth', 'wires', 'lines']) {
     await click('.tab-btn[data-tab="calc"]');
     await click(`[data-card="${card}"]`);
     await shot(`calc-${card}`);
@@ -176,6 +182,23 @@ try {
     await zoom(11);
     await shot(`example-${index + 1}`, true);
   }
+
+  // Звичайний провід задано тонким перерізом: лінія потребує уваги.
+  await openProject('demo-project');
+  await click('.tab-btn[data-tab="constructor"]');
+  await click('.tool-btn[data-tool="electric"]');
+  await js(`document.querySelectorAll('#elemList button.edit')[8].click()`);
+  await sleep(400);
+  await js(`(() => { const el = document.querySelector('#elemPower'); el.value = '3000'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(400);
+  await click('.tool-btn[data-tool="wire"]');
+  await js(`document.querySelectorAll('#wireList button.edit')[3].click()`);
+  await sleep(500);
+  await js(`(() => { const el = document.querySelector('#selWireSection'); el.value = '1.5'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(500);
+  await click('.tab-btn[data-tab="calc"]');
+  await click('[data-card="lines"]');
+  await shot('calc-lines-problem');
 } finally {
   browser.kill();
   server.kill();
