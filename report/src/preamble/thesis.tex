@@ -49,7 +49,7 @@
 % ---------- Лістинги коду ----------
 \DefineVerbatimEnvironment{code}{Verbatim}{%
     fontsize=\scriptsize, numbers=left, numbersep=6pt, xleftmargin=2.2em,
-    breaklines=true, breakanywhere=true, tabsize=2, baselinestretch=0.95}
+    breaklines=true, breakanywhere=true, tabsize=2, baselinestretch=0.9}
 % Короткий фрагмент без нумерації (дерево каталогів, команди)
 \DefineVerbatimEnvironment{plain}{Verbatim}{%
     fontsize=\footnotesize, xleftmargin=1.25cm, breaklines=true, baselinestretch=1}
@@ -69,42 +69,4 @@
 % ---------- Титульна сторінка ----------
 \newcommand{\signline}[2]{\underline{\makebox[#1]{#2}}}
 \newcommand{\fieldnote}[2]{\makebox[#1]{\scriptsize (#2)}}
-\newcommand{\makethesistitle}{%
-    \begin{titlepage}
-    \thispagestyle{empty}
-    \begin{spacing}{1.15}
-    \begin{center}
-    \textbf{МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ}\\[0.4em]
-    \textbf{НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ ВОДНОГО ГОСПОДАРСТВА\\ ТА ПРИРОДОКОРИСТУВАННЯ}\\[0.4em]
-    Навчально-науковий інститут кібернетики,\\ інформаційних технологій та інженерії\\[0.4em]
-    Кафедра інженерії програмного забезпечення та штучного інтелекту
-    \end{center}
-    \vspace{1.5em}
-    \noindent\hfill
-    \begin{minipage}{8.6cm}
-        \raggedright
-        «До захисту допущена»\\
-        Завідувач кафедри інженерії програмного забезпечення та штучного інтелекту\\[0.8em]
-        \signline{3.2cm}{}\ \ \signline{4.9cm}{}\\
-        \fieldnote{3.2cm}{підпис}\ \ \fieldnote{4.9cm}{прізвище та ініціали}\\[0.4em]
-        «\signline{1cm}{}» \signline{3.5cm}{} 2026 р.
-    \end{minipage}
-    \vfill
-    \begin{center}
-    {\fontsize{18pt}{22pt}\selectfont\textbf{МАГІСТЕРСЬКА РОБОТА}}\\[0.8em]
-    на тему:\\[0.5em]
-    \textbf{«Вебзастосунок для автоматизованого розрахунку та моделювання внутрішньобудинкової електромережі»}\\[0.8em]
-    спеціальність 121 «Інженерія програмного забезпечення»
-    \end{center}
-    \vfill
-    \noindent
-    Виконав: \signline{10.2cm}{Сергійчук Сергій Миколайович}\ \ \signline{3.4cm}{}\\
-    \phantom{Виконав: }\fieldnote{10.2cm}{прізвище, ім'я, по батькові}\ \ \fieldnote{3.4cm}{підпис}\\[0.6em]
-    група ІПЗ-61м\\[1.2em]
-    Керівник: \signline{10cm}{Демчук О. С.}\ \ \signline{3.4cm}{}\\
-    \phantom{Керівник: }\fieldnote{10cm}{науковий ступінь, вчене звання, посада, прізвище та ініціали}\ \ \fieldnote{3.4cm}{підпис}
-    \vfill
-    \begin{center}Рівне – 2026\end{center}
-    \end{spacing}
-    \end{titlepage}%
-}
+

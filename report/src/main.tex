@@ -5,25 +5,31 @@
 \input{preamble/headings}
 \input{preamble/layout}
 \input{preamble/thesis}
+\input{preamble/titlepage}
 \input{preamble/macros}
 \input{preamble/styles}
 
 \begin{document}
-    \makethesistitle
+    \input{sections/00_title}
+    \input{sections/00_review}
+    \input{sections/00_task}
     \setcounter{page}{2}
 
     % Зміст
     \clearpage
-    \begin{spacing}{0.92}
+    \setcounter{tocdepth}{2}
+    \begin{spacing}{0.95}
     \tableofcontents
     \end{spacing}
 
     \input{sections/00_abstract}
+    \input{sections/00_abstract_en}
     \input{sections/00_abbreviations}
     \input{sections/01_intro}
     \input{sections/02_analysis}
     \input{sections/03_design}
     \input{sections/04_implementation}
+    \input{sections/04b_testing}
     \input{sections/05_conclusions}
     \input{sections/06_references}
     \input{sections/07_appendices}
